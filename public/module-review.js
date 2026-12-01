@@ -181,7 +181,7 @@ function emptyTable(headers, message) {
 export function renderModuleReview(container, universe, scheduleContext) {
   const sections = modules[universe];
   if (!sections) return false;
-  const heading = element('p', 'Revue de l’architecture · Les champs servent à tester la présentation et ne sont pas enregistrés.', 'module-review-note');
+  const heading = element('p', universe==='Emplois du temps'?'Les créneaux saisis dans la vue Jour sont enregistrés en brouillon. Les vues Semaine et Mois restent en aperçu.':'Revue de l’architecture · Les champs servent à tester la présentation et ne sont pas enregistrés.', 'module-review-note');
   const navigation = element('nav', '', 'module-review-nav');
   navigation.setAttribute('aria-label', 'Rubriques du module');
   const content = element('section', '', 'module-review-panel');
@@ -279,7 +279,7 @@ export function renderModuleReview(container, universe, scheduleContext) {
     });
   }
   if (universe === 'Emplois du temps') {
-    void import('/schedule-review.js').then(({mountScheduleReview}) => {
+    void import('/schedule-review.js?v=20261201-planning').then(({mountScheduleReview}) => {
       mountScheduleReview(panels,{...scheduleContext,root});
       for(const [name,fieldName] of [['Jour','Date'],['Semaine','Semaine'],['Mois','Mois']]){
         const entry=panels.find(panel=>panel.name===name);
