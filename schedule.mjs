@@ -1,3 +1,4 @@
+import {freshDirectoryCondition} from './collaborateurs.mjs';
 import {slotKind,workMinutes,hasSensitiveKinds,redactScheduleEntry,timedWorkKinds} from './public/schedule-model.js';
 import {registerScheduleMonth} from './schedule-month.mjs';
 import {registerScheduleTemplates} from './schedule-templates.mjs';
@@ -67,7 +68,7 @@ export function changedScheduleUsers(previous={},draft={}){
  }
  return [...users];
 }
-export function registerSchedule({app,db,auth,ready,admin,csrf,canAccess,canModify,fail}){
+export function registerSchedule({app,db,auth,ready,admin,csrf,canAccess,canModify,fail,freshDirectory=false}){
   const tools=registerScheduleTools({app,db,auth,ready,admin,csrf,canAccess,fail});
   const access=(req,res,next)=>canAccess(req.auth,'Emplois du temps')?next():next(fail(403,'Accès refusé.'));
   const editor=(req,res,next)=>canModify(req.auth,'Emplois du temps')?next():next(fail(403,'Vous pouvez uniquement consulter le planning.'));
@@ -94,7 +95,10 @@ export function registerSchedule({app,db,auth,ready,admin,csrf,canAccess,canModi
   });
   app.get('/api/schedule',auth,ready,access,async(req,res)=>{
     const week=validWeek(req.query.week),scope=req.query.scope||'team';if(!['mine','team'].includes(scope))throw fail(400,'Vue invalide.');
-    const [row,all]=await Promise.all([weekRow(week),roster()]);const isAdmin=canModify(req.auth,'Emplois du temps');
+    const visibleRoster=freshDirectory&&scope==='team'
+      ? db.query(`SELECT id,name,job FROM users WHERE active=TRUE AND (${freshDirectoryCondition} OR id=$2) ORDER BY schedule_position NULLS LAST,name,id`,[req.auth.role==='admin'?req.auth.id:null,req.auth.id]).then(result=>result.rows)
+      : roster();
+    const [row,all]=await Promise.all([weekRow(week),visibleRoster]);const isAdmin=canModify(req.auth,'Emplois du temps');
     const people=scope==='mine'?all.filter(p=>p.id===req.auth.id):all,ids=new Set(people.map(p=>p.id));
     const entries=Object.values(isAdmin?row?.draft||{}:row?.published||{}).filter(e=>ids.has(e.userId)).map(entry=>{if(req.auth.role==='admin')return entry;const {mealTicket,actualMinutes,...e}=entry;return {...redactScheduleEntry(e,entry.userId===req.auth.id),...(entry.userId===req.auth.id&&mealTicket!==undefined?{mealTicket}:{}),...(entry.userId===req.auth.id&&actualMinutes!==undefined?{actualMinutes}:{}),...(sensitive(entry)?{readOnly:true}: {})};});
     res.json({week,people,entries,lockedDays:row?.locked_days||{},canEdit:isAdmin,draftEntryCount:isAdmin?Object.keys(row?.draft||{}).length:undefined,revision:isAdmin?row?.revision||0:undefined,publishedAt:row?.published_at||null,

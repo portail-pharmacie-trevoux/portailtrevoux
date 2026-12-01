@@ -140,7 +140,7 @@ export function createApp(db,config) {
       ON CONFLICT(user_id,universe) DO UPDATE SET last_id=GREATEST(publication_reads.last_id,EXCLUDED.last_id)`,[req.auth.id,name,id]);
     res.json({ok:true});
   });
-  registerSchedule({app,db,auth,ready,admin,csrf,canAccess,canModify,fail});
+  registerSchedule({app,db,auth,ready,admin,csrf,canAccess,canModify,fail,freshDirectory:config.menuOnly===true});
   const callback=origin+'/auth/google/callback';
   const mailSender=config.mailEmail||'pharmacie.trevoux@gmail.com';
   const mailer=config.invitationMailer||createInvitationMailer({getSetting,setSetting,secret,clientId:config.googleId,clientSecret:config.googleSecret,sender:mailSender,fail,fetchImpl:config.mailFetch});
