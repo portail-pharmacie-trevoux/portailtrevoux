@@ -24,6 +24,8 @@ function freshDirectoryRoute(req){
  if(method==='POST'&&['/api/users','/api/collaborateurs/import-excel'].includes(path))return true;
  if((method==='GET'||method==='HEAD')&&(path==='/api/leave-requests'||/^\/api\/leave-requests\/[1-9]\d*\/preview$/.test(path)))return true;
  if(method==='POST'&&(path==='/api/leave-requests'||/^\/api\/leave-requests\/[1-9]\d*\/(?:review|cancel)$/.test(path)))return true;
+ if((method==='GET'||method==='HEAD')&&path==='/api/schedule')return true;
+ if(method==='PUT'&&/^\/api\/schedule\/\d{4}-\d{2}-\d{2}\/day$/.test(path))return true;
  const record=path.match(/^\/api\/users\/[1-9]\d*(?:\/(details|restore|invitation-preview))?$/);
  if(!record)return false;
  const action=record[1];
