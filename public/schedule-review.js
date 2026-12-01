@@ -1,5 +1,5 @@
-import {renderScheduleDay} from './schedule-day.js';
-import {showScheduleMenu} from './schedule-tools.js';
+import {renderScheduleDay} from './schedule-day.js?v=20261201-planning';
+import {showScheduleMenu,mountSchedulePosts} from './schedule-tools.js?v=20261201-planning';
 
 const localDate = new Intl.DateTimeFormat('en-CA', {
   timeZone:'Europe/Paris', year:'numeric', month:'2-digit', day:'2-digit'
@@ -95,7 +95,7 @@ export function mountScheduleReview(panels,{api,user,root,editScheduleDay,paintS
             isAdmin:false,userId:user.id,labels:scheduleLabels,paintPost:paintSchedulePost,editDay:editScheduleDay,
             showMenu,isCurrent:()=>timeline.isConnected&&requestId===currentRequest
           });
-        }catch(error){if(currentRequest===requestId)status.textContent=error.message;}
+        }catch(error){if(currentRequest===requestId&&root.isConnected)output.replaceChildren(element('p',error.message,'error'));}
       } else if (view.name === 'Semaine') {
         const monday = weekMonday(picker.value);
         const dates = Array.from({length:7}, (_, i) => dayHeading.format(moveDay(monday,i)));
@@ -122,10 +122,18 @@ export function mountScheduleReview(panels,{api,user,root,editScheduleDay,paintS
       redraw();
     }),button('Suivant →',()=>advance(1)));
     picker.onchange = redraw;
-    if(view.name==='Jour')root.addEventListener('schedule-scope-change',redraw);
+    if(view.name==='Jour'){
+      root.addEventListener('schedule-scope-change',redraw);
+      root.addEventListener('schedule-posts-change',redraw);
+      panel.querySelector('.module-review-table')?.remove();
+    }
     panel.append(toolbar,output);
     redraw();
   }
+  const postPanel=byName('Postes');
+  const postContent=element('div');
+  postPanel.querySelector('.module-review-form')?.replaceWith(postContent);
+  if(user?.role==='admin')void mountSchedulePosts({api,container:postContent,onChanged:()=>root.dispatchEvent(new Event('schedule-posts-change'))});
   const editor = byName('Créneau');
   find(editor,'Jour').value = today;
   const slots = element('div');
