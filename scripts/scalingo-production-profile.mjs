@@ -116,7 +116,7 @@ export async function createScalingoProductionApp(db,env,adapters={}){
    const merchandisingReview=['GET','HEAD'].includes(req.method)&&['/api/review/merchandising/zones','/api/review/merchandising/plan','/api/review/merchandising/template.xlsx'].includes(path);
    const invitationRoute=config.invitationSendingEnabled&&['POST /api/invitations/check','POST /api/invitations/accept'].includes(request);
    const invitationMailRoute=config.capabilities.mailOAuth&&(
-    ['GET /api/mail/status','HEAD /api/mail/status','POST /api/mail/connect','POST /api/mail/disconnect'].includes(request)||
+    ['GET /api/mail/status','HEAD /api/mail/status','GET /api/integrations/google-health','POST /api/mail/connect','POST /api/mail/disconnect'].includes(request)||
     (request==='GET /auth/google/callback'&&String(req.query.state||'').startsWith('mail_'))
    );
    if(!invitationRoute&&!invitationMailRoute&&!sessionRoute&&!pageOrAsset&&!calendarConnection&&!personalAgenda&&!merchandisingReview&&!freshDirectoryRoute(req))return res.status(503).json({error:'Seul le menu principal est disponible pour le moment.'});
