@@ -1,4 +1,5 @@
 import {renderScheduleDay} from './schedule-day.js';
+import {showScheduleMenu} from './schedule-tools.js';
 
 const localDate = new Intl.DateTimeFormat('en-CA', {
   timeZone:'Europe/Paris', year:'numeric', month:'2-digit', day:'2-digit'
@@ -58,7 +59,7 @@ function table(headers, empty) {
   return rows;
 }
 
-export function mountScheduleReview(panels) {
+export function mountScheduleReview(panels,{api,user,root,editScheduleDay,paintSchedulePost,scheduleLabels}) {
   const byName = name => panels.find(entry => entry.name === name).panel;
   const find = (panel, name) => panel.querySelector('[data-field="'+name+'"]');
   const today = localDate.format(new Date());
@@ -72,16 +73,29 @@ export function mountScheduleReview(panels) {
     picker.value = view.value;
     const toolbar = element('div', '', 'module-review-nav');
     const output = element('div', '', 'module-review-table');
-    const redraw = () => {
+    let requestId=0;
+    const redraw = async () => {
+      const currentRequest=++requestId;
       output.replaceChildren();
       if (!picker.value) return;
       if (view.name === 'Jour') {
-        const timeline = element('div');
-        output.append(timeline);
-        renderScheduleDay({
-          container:timeline, data:{entries:[],people:[],posts:[]}, day:picker.value,
-          canEdit:false, isAdmin:true, isCurrent:()=>timeline.isConnected
-        });
+        const day=picker.value;
+        const monday=weekMonday(isoWeek(dateAt(day))).toISOString().slice(0,10);
+        const status=element('p','Chargement du planning…','field-note');
+        status.setAttribute('role','status');output.append(status);
+        try{
+          const [team,posts]=await Promise.all([api('/api/schedule?week='+monday+'&scope=team'),api('/api/schedule-posts')]);
+          if(currentRequest!==requestId||!root.isConnected)return;
+          const mine=root.dataset.scheduleScope==='mine';
+          const data={...team,posts,presencePeople:team.people,presenceEntries:team.entries,reviewDay:true,onChanged:redraw};
+          if(mine){data.people=team.people.filter(person=>person.id===user.id);data.entries=team.entries.filter(entry=>entry.userId===user.id);}
+          const timeline=element('div');output.replaceChildren(timeline);
+          renderScheduleDay({
+            container:timeline,data,day,canEdit:user.role==='admin'&&team.canEdit===true,
+            isAdmin:false,userId:user.id,labels:scheduleLabels,paintPost:paintSchedulePost,editDay:editScheduleDay,
+            showMenu,isCurrent:()=>timeline.isConnected&&requestId===currentRequest
+          });
+        }catch(error){if(currentRequest===requestId)status.textContent=error.message;}
       } else if (view.name === 'Semaine') {
         const monday = weekMonday(picker.value);
         const dates = Array.from({length:7}, (_, i) => dayHeading.format(moveDay(monday,i)));
@@ -108,6 +122,7 @@ export function mountScheduleReview(panels) {
       redraw();
     }),button('Suivant →',()=>advance(1)));
     picker.onchange = redraw;
+    if(view.name==='Jour')root.addEventListener('schedule-scope-change',redraw);
     panel.append(toolbar,output);
     redraw();
   }
