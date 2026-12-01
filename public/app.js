@@ -207,6 +207,17 @@ async function openBentoAgenda(){
 
 }
 async function openUniverse(name,{menuRoot=false}={}){
+  if(name==='Indicateurs économiques'){
+    if(!session||!tileAllowed(name))return;
+    universeViewRequest++;
+    currentUniverse=name;portalNavigation?.setUniverse(name);
+    q('#home').classList.add('hidden');q('#detail').classList.remove('hidden');
+    q('#hr-import-action')?.remove();q('#universe-publications')?.remove();
+    q('#global-message').textContent='';q('#feedback').textContent='';q('#description').textContent='';
+    setPeopleAddActions(false);setUniverseHeading(name);
+    q('#content').replaceChildren(node('p','Aucun indicateur configuré.','empty'));
+    return;
+  }
   if(name==='Agenda'&&q('#home .bento-menu')&&tileAllowed(name))return openBentoAgenda();
   if(session?.features?.menuOnly&&name!=='Collaborateurs'){
     if(session.user.role!=='admin'||!tileAllowed(name))return;
