@@ -178,7 +178,7 @@ function emptyTable(headers, message) {
   return scroll;
 }
 
-export function renderModuleReview(container, universe) {
+export function renderModuleReview(container, universe, scheduleContext) {
   const sections = modules[universe];
   if (!sections) return false;
   const heading = element('p', 'Revue de l’architecture · Les champs servent à tester la présentation et ne sont pas enregistrés.', 'module-review-note');
@@ -265,10 +265,11 @@ export function renderModuleReview(container, universe) {
       control.onclick=()=>{
         root.dataset.scheduleScope=value==='Mon planning'?'mine':'team';
         for(const item of scopes.children)item.setAttribute('aria-pressed',String(item===control));
+        root.dispatchEvent(new Event('schedule-scope-change'));
       };
       scopes.append(control);
     }
-    scopes.firstElementChild.onclick();
+    (scheduleContext?.user.role==='admin'?scopes.lastElementChild:scopes.firstElementChild).onclick();
     root.append(heading,leaveRow,navigation,scopes,content);
   }else root.append(heading,navigation,content);
   container.replaceChildren(root);
@@ -279,7 +280,7 @@ export function renderModuleReview(container, universe) {
   }
   if (universe === 'Emplois du temps') {
     void import('/schedule-review.js').then(({mountScheduleReview}) => {
-      mountScheduleReview(panels);
+      mountScheduleReview(panels,{...scheduleContext,root});
       for(const [name,fieldName] of [['Jour','Date'],['Semaine','Semaine'],['Mois','Mois']]){
         const entry=panels.find(panel=>panel.name===name);
         const label=entry.panel.querySelector('input[data-field="'+fieldName+'"]').closest('label');
