@@ -93,7 +93,7 @@ export function mountScheduleReview(panels,{api,user,root,editScheduleDay,paintS
           renderScheduleDay({
             container:timeline,data,day,canEdit:user.role==='admin'&&team.canEdit===true,
             isAdmin:false,userId:user.id,labels:scheduleLabels,paintPost:paintSchedulePost,editDay:editScheduleDay,
-            showMenu,isCurrent:()=>timeline.isConnected&&requestId===currentRequest
+            showMenu:showScheduleMenu,isCurrent:()=>timeline.isConnected&&requestId===currentRequest
           });
         }catch(error){if(currentRequest===requestId&&root.isConnected)output.replaceChildren(element('p',error.message,'error'));}
       } else if (view.name === 'Semaine') {
