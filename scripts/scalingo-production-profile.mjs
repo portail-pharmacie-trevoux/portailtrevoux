@@ -28,7 +28,7 @@ function freshDirectoryRoute(req){
  if(method==='PUT'&&/^\/api\/schedule\/\d{4}-\d{2}-\d{2}\/day$/.test(path))return true;
  if(method==='POST'&&path==='/api/schedule-posts')return true;
  if(method==='PUT'&&/^\/api\/schedule-posts\/[1-9]\d*$/.test(path))return true;
- const record=path.match(/^\/api\/users\/[1-9]\d*(?:\/(details|restore|invitation-preview))?$/);
+ const record=path.match(/^\/api\/users\/[1-9]\d*(?:\/(details|restore|invitation-preview|invitation))?$/);
  if(!record)return false;
  const action=record[1];
  return action==='details'?method==='GET'||method==='HEAD':action?method==='POST':method==='PUT'||method==='DELETE';
@@ -63,8 +63,15 @@ export function productionConfig(env,adapters={}){
  if(initialAccessEmail){
   config.initialAccessEmail=initialAccessEmail;
   config.menuOnly=menuOnly;
-  config.allowsPortalUser=user=>user?.email===initialAccessEmail&&user.role==='admin'&&user.active===true;
-  config.invitationSendingEnabled=false;
+  const teamInvitations=menuOnly&&capabilities.mailDelivery;
+  config.allowsInvitedUser=user=>teamInvitations&&user?.active===true&&user.role==='employee'&&(
+   user.directory_key?.startsWith('scalingo-new-directory:')||
+   (user.email?.trim().toLowerCase()==='factures.phdt@gmail.com'&&user.first_name?.trim().toLowerCase()==='sarah'&&user.last_name?.trim().toLowerCase()==='dias')
+  );
+  config.allowsPortalUser=user=>user?.active===true&&(
+   (user.email===initialAccessEmail&&user.role==='admin')||(config.allowsInvitedUser(user)&&!!user.invitation_sent_at&&!user.must_change)
+  );
+  config.invitationSendingEnabled=teamInvitations;
  }
  if(capabilities.calendar||capabilities.mailOAuth||capabilities.youtube)for(const key of ['googleId','googleSecret','googleEmail'])if(!config[key])throw refusal('GOOGLE_CONFIGURATION_REQUIRED');
  if(capabilities.mailDelivery&&(!capabilities.mailOAuth||!env.MAIL_SENDER_EMAIL))throw refusal('APPROVED_MAIL_SENDER_AND_OAUTH_REQUIRED');
@@ -107,7 +114,12 @@ export async function createScalingoProductionApp(db,env,adapters={}){
    const calendarConnection=config.capabilities.calendar&&(['POST /api/google/verify-calendar','POST /api/google/connect'].includes(request)||calendarCallback);
    const personalAgenda=config.capabilities.calendar&&(['GET /api/calendar','HEAD /api/calendar','POST /api/calendar/tasks','POST /api/calendar/reminders'].includes(request)||(req.method==='PATCH'&&/^\/api\/calendar\/tasks\/[1-9]\d*\/completion$/.test(path)));
    const merchandisingReview=['GET','HEAD'].includes(req.method)&&['/api/review/merchandising/zones','/api/review/merchandising/plan','/api/review/merchandising/template.xlsx'].includes(path);
-   if(!sessionRoute&&!pageOrAsset&&!calendarConnection&&!personalAgenda&&!merchandisingReview&&!freshDirectoryRoute(req))return res.status(503).json({error:'Seul le menu principal est disponible pour le moment.'});
+   const invitationRoute=config.invitationSendingEnabled&&['POST /api/invitations/check','POST /api/invitations/accept'].includes(request);
+   const invitationMailRoute=config.capabilities.mailOAuth&&(
+    ['GET /api/mail/status','HEAD /api/mail/status','POST /api/mail/connect','POST /api/mail/disconnect'].includes(request)||
+    (request==='GET /auth/google/callback'&&String(req.query.state||'').startsWith('mail_'))
+   );
+   if(!invitationRoute&&!invitationMailRoute&&!sessionRoute&&!pageOrAsset&&!calendarConnection&&!personalAgenda&&!merchandisingReview&&!freshDirectoryRoute(req))return res.status(503).json({error:'Seul le menu principal est disponible pour le moment.'});
   }
   if(req.path.startsWith('/staging-')||req.path.startsWith('/api/staging-')||req.path==='/api/collaborateurs/import')return res.status(403).json({error:'Outil de préparation indisponible en production.'});
   const p=req.path,cap=config.capabilities;
@@ -116,7 +128,7 @@ export async function createScalingoProductionApp(db,env,adapters={}){
   next();
  });
  gate.get('/api/google/status',(req,res,next)=>{const json=res.json;res.json=function(data){return json.call(this,{...data,configured:config.capabilities.calendar&&data.configured,calendarEnabled:config.capabilities.calendar,environment:'scalingo'});};app(req,res,next);});
- gate.get('/api/mail/status',(req,res,next)=>{const json=res.json;res.json=function(data){return json.call(this,{...data,configured:config.capabilities.mailOAuth&&data.configured,deliveryEnabled:config.capabilities.mailDelivery});};app(req,res,next);});
+ gate.get('/api/mail/status',(req,res,next)=>{const json=res.json;res.json=function(data){return json.call(this,{...data,configured:config.capabilities.mailOAuth&&data.configured,deliveryEnabled:config.invitationSendingEnabled});};app(req,res,next);});
  registerScalingoTrevouxEntry(gate,app);registerScalingoRetiredCalculations(gate);
  if(config.menuOnly){
   const admin=scalingoAdminAuth(db,config.allowsPortalUser);
@@ -156,7 +168,7 @@ export async function createScalingoProductionApp(db,env,adapters={}){
       const ownProfile=id===req.cleanupAdmin.id&&(req.path.endsWith('/details')||req.method==='PUT');
       if(ownProfile)return app(req,res,next);
       const mayRetireTest=req.method==='DELETE'&&id!==req.cleanupAdmin.id;
-      const mayManageSarah=/^\/api\/users\/\d+\/(details|invitation-preview|restore)$/.test(req.path)||['PUT','DELETE'].includes(req.method);
+      const mayManageSarah=/^\/api\/users\/\d+\/(details|invitation-preview|invitation|restore)$/.test(req.path)||['PUT','DELETE'].includes(req.method);
       const found=await db.query(`SELECT id FROM users WHERE id=$1 AND (directory_key LIKE 'scalingo-new-directory:%' OR ($2 AND email='admin-test@portailplus.invalid' AND role='admin') OR ($3 AND (${sarahDirectoryIdentity})))`,[id,mayRetireTest,mayManageSarah]);
       if(!found.rows.length)return res.status(404).json({error:'Fiche introuvable dans le nouvel annuaire.'});
      }catch(error){return next(error);}

@@ -74,7 +74,7 @@ export function createInvitationMailer({getSetting,setSetting,secret,clientId,cl
   }
  };
 }
-export function registerInvitations({app,db,auth,ready,admin,csrf,fail,secret,origin,mailer,newSession,sendEnabled=true,previewEnabled=false,acceptEnabled=true}){
+export function registerInvitations({app,db,auth,ready,admin,csrf,fail,secret,origin,mailer,newSession,sendEnabled=true,previewEnabled=false,acceptEnabled=true,allowsInvitee=()=>true}){
  const bad=()=>fail(400,'Ce lien est invalide, expiré ou déjà utilisé. Demandez une nouvelle invitation à la pharmacie.');
  async function transaction(work){const client=db.connect?await db.connect():db;try{await client.query('BEGIN');const result=await work(client);await client.query('COMMIT');return result;}catch(e){await client.query('ROLLBACK');throw e;}finally{client.release?.();}}
  const checkedToken=raw=>{if(typeof raw!=='string'||!/^[-\w]{43}$/.test(raw))throw bad();return digest(raw);};
@@ -87,7 +87,7 @@ export function registerInvitations({app,db,auth,ready,admin,csrf,fail,secret,or
   const person=(await db.query('SELECT * FROM users WHERE id=$1',[id])).rows[0];if(!person)throw fail(404,'Collaborateur introuvable.');
   const email=(await invitationAddress(db,person,secret)).trim().toLowerCase();
   if(req.body?.email!==undefined&&(typeof req.body.email!=='string'||req.body.email.trim().toLowerCase()!==email))throw fail(409,'L’adresse e-mail a changé. Actualisez l’annuaire.');
-  const eligible=person.active&&emailValid(email)&&(!person.password_hash||person.must_change);
+  const eligible=allowsInvitee(person)&&person.active&&emailValid(email)&&(!person.password_hash||person.must_change);
   res.set('Cache-Control','no-store').json({personId:id,email,eligible:!!eligible,deliveryEnabled:sendEnabled,reason:!person.active?'Collaborateur inactif.':!emailValid(email)?'Renseignez une adresse e-mail valide.':person.password_hash&&!person.must_change?'Ce compte est déjà activé.':null,tokenCreated:false,emailSent:false,authorizationRequired:!sendEnabled});
  });
  app.post('/api/users/:id/invitation',auth,ready,admin,csrf,async(req,res)=>{
@@ -96,6 +96,7 @@ export function registerInvitations({app,db,auth,ready,admin,csrf,fail,secret,or
   if(!(await mailer.status()).connected)throw fail(409,'Connectez d’abord la messagerie des invitations dans la page Collaborateurs.');
   const result=await transaction(async client=>{
    const person=(await client.query('SELECT * FROM users WHERE id=$1 FOR UPDATE',[id])).rows[0];if(!person)throw fail(404,'Collaborateur introuvable.');
+   if(!allowsInvitee(person))throw fail(403,'Cette fiche ne peut pas recevoir d’invitation.');
    if(!person.active)throw fail(409,'Réactivez le collaborateur avant de l’inviter.');
    if(person.password_hash&&!person.must_change)throw fail(409,'Ce collaborateur a déjà défini son mot de passe.');
    if(person.invitation_sent_at&&new Date(person.invitation_sent_at)>new Date(Date.now()-60000))throw fail(429,'Une invitation vient d’être envoyée. Patientez une minute avant de la renvoyer.');
@@ -115,7 +116,7 @@ export function registerInvitations({app,db,auth,ready,admin,csrf,fail,secret,or
  });
  app.post('/api/invitations/check',async(req,res)=>{
   if(!acceptEnabled)throw fail(403,'Activation des invitations temporairement indisponible.');
-  const hash=checkedToken(req.body?.token);await limit(req,'invitation-check',80);const person=await validRow(db,hash);if(!person)throw bad();
+  const hash=checkedToken(req.body?.token);await limit(req,'invitation-check',80);const person=await validRow(db,hash);if(!person||!allowsInvitee(person))throw bad();
   res.json({firstName:person.first_name,email:person.invitation_email});
  });
  app.post('/api/invitations/accept',async(req,res)=>{
@@ -123,7 +124,7 @@ export function registerInvitations({app,db,auth,ready,admin,csrf,fail,secret,or
   const hash=checkedToken(req.body?.token);await limit(req,'invitation-accept',20);
   if(!passwordValid(req.body.password))throw fail(400,'Choisissez un mot de passe de 12 caractères minimum (256 octets maximum).');
   const person=await transaction(async client=>{
-   const user=await validRow(client,hash,true);if(!user)throw bad();const passwordHash=await hashPassword(req.body.password);
+   const user=await validRow(client,hash,true);if(!user||!allowsInvitee(user))throw bad();const passwordHash=await hashPassword(req.body.password);
    const row=(await client.query('UPDATE users SET password_hash=$1,must_change=FALSE WHERE id=$2 RETURNING *',[passwordHash,user.id])).rows[0];
    await client.query('UPDATE employee_invitations SET used_at=now() WHERE user_id=$1 AND used_at IS NULL',[user.id]);
    await client.query('DELETE FROM sessions WHERE user_id=$1',[user.id]);return row;

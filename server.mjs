@@ -153,7 +153,7 @@ export function createApp(db,config) {
     res.cookie('trevoux_session',raw,cookieOptions);
     return {user:cleanUser(user),csrf:csrfToken,...sessionFeatures};
   }
-  registerInvitations({app,db,auth,ready,admin,csrf,fail,secret,origin,mailer,newSession,sendEnabled:config.scalingoAccountManagement===true?config.invitationSendingEnabled===true:config.invitationSendingEnabled!==false,previewEnabled:config.scalingoAccountManagement===true,acceptEnabled:!config.initialAccessEmail});
+  registerInvitations({app,db,auth,ready,admin,csrf,fail,secret,origin,mailer,newSession,sendEnabled:config.scalingoAccountManagement===true?config.invitationSendingEnabled===true:config.invitationSendingEnabled!==false,previewEnabled:config.scalingoAccountManagement===true,acceptEnabled:!config.initialAccessEmail||config.invitationSendingEnabled===true,allowsInvitee:config.invitationSendingEnabled&&config.allowsInvitedUser?config.allowsInvitedUser:undefined});
   app.get('/health',async(req,res)=>{await db.query('SELECT 1');res.json({ok:true});});
   app.post('/api/login',async(req,res)=>{
     const email=typeof req.body.email==='string'?req.body.email.trim().toLowerCase():'';
