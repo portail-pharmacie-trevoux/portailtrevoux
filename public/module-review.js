@@ -13,7 +13,7 @@ const modules = {
   'Emplois du temps': {
     'Jour': ['Date@date'],
     'Semaine': ['Semaine@week'],
-    'Mois': ['Mois@month', 'Adresse e-mail du comptable@email'],
+    'Mois': ['Mois@month'],
     'Créneau': ['Collaborateur', 'Jour@date', 'Type:Travail|Formation|École ou CFA|Congé|Arrêt maladie|Récupération|Absence|Repos|Journée mixte', 'Ticket restaurant@checkbox'],
     'Postes': ['Nom du poste', 'Couleur@color', 'Actif@checkbox'],
     'Semaines types': ['Nom du modèle', 'Alternance:Paire|Impaire', 'Collaborateur', 'Jour:Lundi|Mardi|Mercredi|Jeudi|Vendredi|Samedi|Dimanche', 'Début@time', 'Fin@time'],
@@ -75,14 +75,14 @@ const administration = {
     'Nouveau message': ['Automatisations de messages', 'Envoyer le message']
   },
   'Emplois du temps': {
-    'Jour': ['Congés et absences', 'Semaines types', 'Postes'],
-    'Semaine': ['Congés et absences', 'Semaines types', 'Postes'],
-    'Mois': ['Congés et absences', 'Semaines types', 'Postes'],
-    'Créneau': ['Congés et absences', 'Semaines types', 'Postes'],
-    'Postes': ['Congés et absences', 'Semaines types', 'Postes'],
-    'Semaines types': ['Congés et absences', 'Semaines types', 'Postes'],
-    'Congés et absences': ['Congés et absences', 'Semaines types', 'Postes'],
-    'Publication': ['Congés et absences', 'Semaines types', 'Postes']
+    'Jour': ['Congés et absences', 'Semaines types', 'Postes', 'Envoi rapport mensuel'],
+    'Semaine': ['Congés et absences', 'Semaines types', 'Postes', 'Envoi rapport mensuel'],
+    'Mois': ['Congés et absences', 'Semaines types', 'Postes', 'Envoi rapport mensuel'],
+    'Créneau': ['Congés et absences', 'Semaines types', 'Postes', 'Envoi rapport mensuel'],
+    'Postes': ['Congés et absences', 'Semaines types', 'Postes', 'Envoi rapport mensuel'],
+    'Semaines types': ['Congés et absences', 'Semaines types', 'Postes', 'Envoi rapport mensuel'],
+    'Congés et absences': ['Congés et absences', 'Semaines types', 'Postes', 'Envoi rapport mensuel'],
+    'Publication': ['Congés et absences', 'Semaines types', 'Postes', 'Envoi rapport mensuel']
   },
   "Outils d'aide au merchandising": {
     'Plan des zones': ['Fiche zone', 'Opération', 'Suivi de l’impact'],
@@ -204,6 +204,7 @@ export function renderModuleReview(container, universe, scheduleContext) {
         control.onclick = () => select(panels.find(entry => entry.name === label));
       } else {
         control.disabled = true;
+        if (label === 'Envoi rapport mensuel') control.title = 'À paramétrer';
       }
       actions.append(control);
     }
