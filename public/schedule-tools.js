@@ -22,10 +22,15 @@ export async function openLeaveRequests({api,user,team=false,dialogFactory,onCha
  await draw();
 }
 export async function openSchedulePosts({api,dialogFactory,onChanged}){
- const dialog=dialogFactory('Paramétrer les postes et leurs couleurs'),content=el('div','','schedule-tools'),message=el('p','','status-line');message.setAttribute('role','status');dialog.append(message,content,button('Fermer',()=>dialog.close()));dialog.showModal();
- async function draw(){content.replaceChildren(el('p','Chargement…'));try{const posts=await api('/api/schedule-posts');if(!dialog.isConnected)return;content.replaceChildren(el('p','Chaque créneau peut avoir son propre poste. Archiver un poste le retire des nouveaux choix et conserve les affectations existantes.','field-note'));
+ const dialog=dialogFactory('Paramétrer les postes et leurs couleurs');
+ dialog.append(button('Fermer',()=>dialog.close()));dialog.showModal();
+ return mountSchedulePosts({api,container:dialog,onChanged});
+}
+export async function mountSchedulePosts({api,container,onChanged=async()=>{}}){
+ const content=el('div','','schedule-tools'),message=el('p','','status-line');message.setAttribute('role','status');container.append(message,content);
+ async function draw(){content.replaceChildren(el('p','Chargement…'));try{const posts=await api('/api/schedule-posts');if(!container.isConnected)return;content.replaceChildren(el('p','Chaque créneau peut avoir son propre poste. Archiver un poste le retire des nouveaux choix et conserve les affectations existantes.','field-note'));
  function formFor(post){const form=el('form','','schedule-post-form');form.append(el('h3',post?'Modifier un poste':'Ajouter un poste'));const name=field(form,'Nom du poste','text',post?.name||''),color=field(form,'Couleur','color',post?.color||'#5ca58a');name.required=true;name.maxLength=100;let active=post?.active??true;const save=el('button',post?'Enregistrer':'Créer le poste','btn primary');save.type='submit';form.append(save);if(post)form.append(button(active?'Archiver':'Réactiver',async()=>{save.disabled=true;try{await api('/api/schedule-posts/'+post.id,'PUT',{name:name.value,color:color.value,active:!active,revision:post.revision});await changed();}catch(e){message.textContent=e.message;save.disabled=false;}}));form.onsubmit=async e=>{e.preventDefault();save.disabled=true;try{await api('/api/schedule-posts'+(post?'/'+post.id:''),post?'PUT':'POST',{name:name.value,color:color.value,active,revision:post?.revision});message.textContent='Poste enregistré.';await changed();}catch(e){message.textContent=e.message;save.disabled=false;}};return form;}
  content.append(formFor(null));posts.forEach(p=>content.append(formFor(p)));
- }catch(e){if(dialog.isConnected)content.replaceChildren(el('p',e.message,'error'));}}
+ }catch(e){if(container.isConnected)content.replaceChildren(el('p',e.message,'error'));}}
  async function changed(){await draw();await onChanged();}await draw();
 }
