@@ -96,7 +96,11 @@ export function registerSchedule({app,db,auth,ready,admin,csrf,canAccess,canModi
   app.get('/api/schedule',auth,ready,access,async(req,res)=>{
     const week=validWeek(req.query.week),scope=req.query.scope||'team';if(!['mine','team'].includes(scope))throw fail(400,'Vue invalide.');
     const visibleRoster=freshDirectory&&scope==='team'
-      ? db.query(`SELECT id,name,job FROM users WHERE active=TRUE AND (${freshDirectoryCondition} OR id=$2) ORDER BY schedule_position NULLS LAST,name,id`,[req.auth.role==='admin'?req.auth.id:null,req.auth.id]).then(result=>result.rows)
+      ? db.query(`SELECT id,name,first_name,last_name,job FROM users WHERE active=TRUE AND (${freshDirectoryCondition} OR id=$2) ORDER BY schedule_position NULLS LAST,name,id`,[req.auth.role==='admin'?req.auth.id:null,req.auth.id]).then(result=>result.rows.map(({id,name,first_name,last_name,job})=>({
+        id,job,name:first_name?.trim()&&last_name?.trim()
+          ? `${first_name.trim()} ${last_name.trim().toLocaleUpperCase('fr-FR')}`
+          : name
+      })))
       : roster();
     const [row,all]=await Promise.all([weekRow(week),visibleRoster]);const isAdmin=canModify(req.auth,'Emplois du temps');
     const people=scope==='mine'?all.filter(p=>p.id===req.auth.id):all,ids=new Set(people.map(p=>p.id));
