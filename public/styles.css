@@ -646,3 +646,20 @@ body>header .account-actions .btn:focus-visible,body>header #portal-home:focus-v
 .portal-navigation-arrow{display:inline-flex;align-items:center;justify-content:center;flex:0 0 18px;width:18px;height:20px;font-size:20px;line-height:1}
 .portal-navigation>[hidden],.portal-legacy-back{display:none!important}
 @media print{.portal-navigation{display:none!important}}
+
+/* Shared administration appearance, based on the Collaborateurs dialog. */
+:root{
+  --admin-panel-background:#faf7ff;
+  --admin-panel-border:#e2d9ef;
+  --admin-panel-radius:18px;
+  --admin-panel-heading:#563485;
+}
+.admin-menu[open],.people-administration-dialog{
+  background:var(--admin-panel-background);
+  border:1px solid var(--admin-panel-border);
+  border-radius:var(--admin-panel-radius);
+}
+.people-administration-dialog>header h2{color:var(--admin-panel-heading)}
+.admin-menu>.action-row,.admin-menu>.module-review-admin-actions,.admin-menu>.schedule-admin-tools{
+  gap:12px;
+}
