@@ -51,6 +51,12 @@ export function renderBentoAgenda({container,data,api,moveDay,eventDays,normaliz
   const monday=moveDay(today,-((new Date(today+'T12:00:00Z').getUTCDay()+6)%7));
   let week=monday;
   const events=data.events||[];
+  const syncedAt=data.syncedAt?new Date(data.syncedAt):null;
+  const lastSync=element('p',syncedAt&&!Number.isNaN(syncedAt.getTime())
+    ? 'Dernière mise à jour Google Agenda · '+new Intl.DateTimeFormat('fr-FR',{
+        dateStyle:'long',timeStyle:'short',timeZone:'Europe/Paris'
+      }).format(syncedAt)
+    : 'Dernière mise à jour Google Agenda · inconnue','field-note');
   const tasks=element('section','','week-task-panel');
   tasks.append(element('h3','Tâches planifiées'));
   const form=element('form','','week-task-form');
@@ -97,7 +103,7 @@ export function renderBentoAgenda({container,data,api,moveDay,eventDays,normaliz
   results.append(resultCount,resultList);
   filters.append(element('h3','Rechercher dans l’agenda'),keyword,select,results);
   const notice=data.error?element('p',data.error+' Les événements affichés peuvent ne pas être à jour.','calendar-warning'):null;
-  container.replaceChildren(tasks,...(notice?[notice]:[]),filters,nav,grid);
+  container.replaceChildren(lastSync,tasks,...(notice?[notice]:[]),filters,nav,grid);
 
   const eventText=event=>normalizeSearch([event.title,event.location,event.description].filter(Boolean).join(' '));
   function appendEvent(row,event,when){
