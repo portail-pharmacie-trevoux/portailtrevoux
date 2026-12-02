@@ -79,7 +79,14 @@ export function registerSchedule({app,db,auth,ready,admin,csrf,canAccess,canModi
   async function unlocked(req,res,next){try{const week=validWeek(req.params.week),row=await weekRow(week),locks=row?.locked_days||{};if(req.body?.day?locks[req.body.day]:Object.keys(locks).length)throw fail(409,'Journée validée : dévalidez-la avec le cadenas avant de modifier le planning.');next();}catch(e){next(e);}}
   app.post('/api/schedule/:week/day-lock',auth,ready,access,admin,csrf,async(req,res)=>{const week=validWeek(req.params.week),revision=validRevision(req.body.revision),{day,locked}=req.body;validateDay({userId:req.auth.id,day,kind:'repos',slots:[]},week);if(typeof locked!=='boolean')throw fail(400,'Validation invalide.');await ensureWeek(week);const value={by:req.auth.id,at:new Date().toISOString()};const row=(await db.query(locked?'UPDATE schedule_weeks SET locked_days=jsonb_set(locked_days,ARRAY[$1::text],$2::jsonb),revision=revision+1 WHERE week=$3::date AND revision=$4 RETURNING revision':'UPDATE schedule_weeks SET locked_days=locked_days-$1::text,revision=revision+1 WHERE week=$3::date AND revision=$4 AND $2::jsonb IS NOT NULL RETURNING revision',[day,JSON.stringify(value),week,revision])).rows[0];if(!row)throw conflict();res.json(row);});
   app.use(['/api/schedule/:week/day','/api/schedule/:week/clear-day','/api/schedule/:week/meal-ticket','/api/schedule/:week/copy','/api/schedule/:week/apply-template'],auth,ready,access,unlocked);
-  registerScheduleTemplates({app,db,auth,ready,admin,csrf,access,roster,ensureWeek,tools,fail});
+  const directoryRoster=req=>freshDirectory
+      ? db.query(`SELECT id,name,first_name,last_name,job FROM users WHERE active=TRUE AND (${freshDirectoryCondition} OR id=$2) ORDER BY schedule_position NULLS LAST,name,id`,[req.auth.role==='admin'?req.auth.id:null,req.auth.id]).then(result=>result.rows.map(({id,name,first_name,last_name,job})=>({
+        id,job,name:first_name?.trim()&&last_name?.trim()
+          ? `${first_name.trim()} ${last_name.trim().toLocaleUpperCase('fr-FR')}`
+          : name
+      })))
+      : roster();
+  registerScheduleTemplates({app,db,auth,ready,admin,csrf,access,roster,templateRoster:directoryRoster,ensureWeek,tools,fail});
   registerScheduleMonth({app,db,auth,ready,admin,csrf,access,roster,fail});
   const sensitive=entry=>hasSensitiveKinds(entry)||Boolean(entry?.leaveRequestId);
   app.post('/api/schedule/people-order',auth,ready,access,admin,csrf,async(req,res)=>{
@@ -95,13 +102,7 @@ export function registerSchedule({app,db,auth,ready,admin,csrf,canAccess,canModi
   });
   app.get('/api/schedule',auth,ready,access,async(req,res)=>{
     const week=validWeek(req.query.week),scope=req.query.scope||'team';if(!['mine','team'].includes(scope))throw fail(400,'Vue invalide.');
-    const visibleRoster=freshDirectory&&scope==='team'
-      ? db.query(`SELECT id,name,first_name,last_name,job FROM users WHERE active=TRUE AND (${freshDirectoryCondition} OR id=$2) ORDER BY schedule_position NULLS LAST,name,id`,[req.auth.role==='admin'?req.auth.id:null,req.auth.id]).then(result=>result.rows.map(({id,name,first_name,last_name,job})=>({
-        id,job,name:first_name?.trim()&&last_name?.trim()
-          ? `${first_name.trim()} ${last_name.trim().toLocaleUpperCase('fr-FR')}`
-          : name
-      })))
-      : roster();
+    const visibleRoster=scope==='team'?directoryRoster(req):roster();
     const [row,all]=await Promise.all([weekRow(week),visibleRoster]);const isAdmin=canModify(req.auth,'Emplois du temps');
     const people=scope==='mine'?all.filter(p=>p.id===req.auth.id):all,ids=new Set(people.map(p=>p.id));
     const entries=Object.values(isAdmin?row?.draft||{}:row?.published||{}).filter(e=>ids.has(e.userId)).map(entry=>{if(req.auth.role==='admin')return entry;const {mealTicket,actualMinutes,...e}=entry;return {...redactScheduleEntry(e,entry.userId===req.auth.id),...(entry.userId===req.auth.id&&mealTicket!==undefined?{mealTicket}:{}),...(entry.userId===req.auth.id&&actualMinutes!==undefined?{actualMinutes}:{}),...(sensitive(entry)?{readOnly:true}: {})};});

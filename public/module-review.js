@@ -16,7 +16,7 @@ const modules = {
     'Mois': ['Mois@month'],
     'Créneau': ['Collaborateur', 'Jour@date', 'Type:Travail|Formation|École ou CFA|Congé|Arrêt maladie|Récupération|Absence|Repos|Journée mixte', 'Ticket restaurant@checkbox'],
     'Postes': ['Nom du poste', 'Couleur@color', 'Actif@checkbox'],
-    'Semaines types': ['Nom du modèle', 'Alternance:Paire|Impaire', 'Collaborateur', 'Jour:Lundi|Mardi|Mercredi|Jeudi|Vendredi|Samedi|Dimanche', 'Début@time', 'Fin@time'],
+    'Semaines types': [],
     'Congés et absences': ['Collaborateur', 'Motif:Congé|RTT|Récupération|Autre', 'Début@date', 'Fin@date', 'Période:Journée entière|Matin|Après-midi', 'Commentaire@textarea', 'Décision:À examiner|Acceptée|Refusée'],
     'Publication': ['Semaine@week', 'Semaine source@week', 'État:Brouillon|Publié', 'Verrouiller une journée@date']
   },
@@ -280,7 +280,7 @@ export function renderModuleReview(container, universe, scheduleContext) {
     });
   }
   if (universe === 'Emplois du temps') {
-    void import('/schedule-review.js?v=20261201-planning-menu').then(({mountScheduleReview}) => {
+    void import('/schedule-review.js?v=20261202-templates').then(({mountScheduleReview}) => {
       mountScheduleReview(panels,{...scheduleContext,root});
       for(const [name,fieldName] of [['Jour','Date'],['Semaine','Semaine'],['Mois','Mois']]){
         const entry=panels.find(panel=>panel.name===name);

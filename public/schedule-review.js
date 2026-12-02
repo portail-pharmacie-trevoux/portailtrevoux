@@ -130,6 +130,13 @@ export function mountScheduleReview(panels,{api,user,root,editScheduleDay,paintS
     panel.append(toolbar,output);
     redraw();
   }
+  const templatePanel=byName('Semaines types');
+  const templateContent=element('div');
+  templatePanel.querySelector('.module-review-form')?.replaceWith(templateContent);
+  if(user?.role==='admin')void import('./schedule-templates.js?v=20261202-templates').then(({renderScheduleTemplates})=>
+    renderScheduleTemplates({container:templateContent,api,isCurrent:()=>root.isConnected,
+      editDay:editScheduleDay,labels:scheduleLabels,paintPost:paintSchedulePost})
+  ).catch(error=>templateContent.replaceChildren(element('p',error.message,'error')));
   const postPanel=byName('Postes');
   const postContent=element('div');
   postPanel.querySelector('.module-review-form')?.replaceWith(postContent);
