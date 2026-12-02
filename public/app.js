@@ -194,12 +194,12 @@ async function openBentoAgenda(){
   actions.append(check,reconnect);
   if(new URLSearchParams(location.search).get('google')==='connected')status.textContent='Autorisation renouvelée. Vous pouvez tester la connexion.';
   const tools=node('details','','calendar-tools admin-menu');
-  tools.append(node('summary','Connexion Google Agenda'),actions,status);
+  tools.append(node('summary','Administration — Agenda'),actions,status);
   const view=node('section','','bento-agenda-view');
   view.append(node('p','Chargement de l’agenda…','status-line'));
   const userId=session.user.id;
   const isCurrent=()=>currentUniverse==='Agenda'&&session?.user.id===userId&&view.isConnected;
-  q('#content').replaceChildren(view,...(session.user.role==='admin'?[tools]:[]));
+  q('#content').replaceChildren(...(session.user.role==='admin'?[tools,view]:[view]));
   try{
     const [data,module]=await Promise.all([api('/api/calendar'),import('/bento-agenda.js')]);
     if(isCurrent())module.renderBentoAgenda({container:view,data,api,moveDay,eventDays,normalizeSearch,today:parisDay(),onChanged:()=>void refreshBentoAgendaHome(),isCurrent});
