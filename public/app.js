@@ -194,7 +194,7 @@ async function openBentoAgenda(){
   actions.append(check,reconnect);
   if(new URLSearchParams(location.search).get('google')==='connected')status.textContent='Autorisation renouvelée. Vous pouvez tester la connexion.';
   const tools=node('details','','calendar-tools admin-menu');
-  tools.append(node('summary','Administration — Agenda'),actions,status);
+  tools.append(node('summary','Administration'),actions,status);
   const view=node('section','','bento-agenda-view');
   view.append(node('p','Chargement de l’agenda…','status-line'));
   const userId=session.user.id;
@@ -595,7 +595,7 @@ async function renderCalendar(){
   const data=await api('/api/calendar');if(currentUniverse!=='Agenda')return;const content=q('#content');content.replaceChildren();
   if(session.user.role==='admin'){
     const status=await api('/api/google/status');if(currentUniverse!=='Agenda')return;
-    const tools=node('details','','calendar-tools admin-menu');tools.open=!status.connected;tools.append(node('summary','Administration — Agenda'));
+    const tools=node('details','','calendar-tools admin-menu');tools.open=!status.connected;tools.append(node('summary','Administration'));
     if(!status.configured){tools.append(node('p',status.configurationMessage||'Ajoutez les identifiants Google dans les paramètres Render pour activer la connexion.','admin-hint'),node('p','Adresse de retour à renseigner dans Google : '+status.callback,'admin-hint'));}
     else tools.append(button(status.connected?'Renouveler l’autorisation Google':status.environment==='scalingo'?'Connecter Google Calendar':'Connecter Google Agenda',()=>runCalendarAction(async()=>{const result=await api('/api/google/connect','POST');window.location.assign(result.url);}),'btn primary'));
     if(status.connected){
