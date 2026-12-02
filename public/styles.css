@@ -663,3 +663,32 @@ body>header .account-actions .btn:focus-visible,body>header #portal-home:focus-v
 .admin-menu>.action-row,.admin-menu>.module-review-admin-actions,.admin-menu>.schedule-admin-tools{
   gap:12px;
 }
+
+/* Keep the planning administration controls on one row. */
+.module-review:has(> .module-review-nav[aria-label="Planning à afficher"]) .module-review-admin[open]{
+  display:flex;
+  align-items:center;
+  gap:8px;
+  max-width:100%;
+  padding:6px 8px;
+}
+.module-review:has(> .module-review-nav[aria-label="Planning à afficher"]) .module-review-admin[open]::details-content{
+  display:contents;
+}
+.module-review:has(> .module-review-nav[aria-label="Planning à afficher"]) .module-review-admin[open]>summary{
+  flex:none;
+  margin:0;
+}
+.module-review:has(> .module-review-nav[aria-label="Planning à afficher"]) .module-review-admin-actions{
+  display:flex;
+  flex-wrap:nowrap;
+  align-items:center;
+  gap:8px;
+  margin:0;
+  min-width:0;
+  overflow-x:auto;
+}
+.module-review:has(> .module-review-nav[aria-label="Planning à afficher"]) .module-review-admin-actions>.btn{
+  flex:none;
+  white-space:nowrap;
+}
