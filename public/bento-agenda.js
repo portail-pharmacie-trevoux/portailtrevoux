@@ -47,21 +47,27 @@ export function agendaTime(event,day,eventDays){
   if(event.start.date)return 'Toute la journée';
   return eventDays(event).start<day?'En cours':timeLabel.format(new Date(event.start.dateTime));
 }
-export function renderBentoAgenda({container,data,api,moveDay,eventDays,normalizeSearch,today,onChanged,isCurrent}){
+export function renderBentoAgenda({container,data,api,moveDay,eventDays,normalizeSearch,today,onChanged,isCurrent,recipients=[],currentUserId}){
   const monday=moveDay(today,-((new Date(today+'T12:00:00Z').getUTCDay()+6)%7));
   let week=monday;
   const events=data.events||[];
   const tasks=element('section','','week-task-panel');
-  tasks.append(element('h3','Tâches personnelles planifiées'));
+  tasks.append(element('h3','Tâches planifiées'));
   const form=element('form','','week-task-form');
-  const title=element('input'),date=element('input'),submit=element('button','Ajouter ma tâche','btn primary');
+  const recipient=element('select');
+  recipient.required=true;
+  recipient.append(new Option('Moi-même',String(currentUserId)));
+  for(const person of recipients){
+    if(String(person.id)!==String(currentUserId))recipient.append(new Option(person.name,String(person.id)));
+  }
+  const title=element('input'),date=element('input'),submit=element('button','Ajouter','btn primary');
   title.required=true;
-  title.maxLength=150;
+  title.maxLength=50;
   date.type='date';
   date.required=true;
   date.value=new Date(today+'T12:00:00Z').getUTCDay()===0?moveDay(today,1):today;
   submit.type='submit';
-  for(const [name,input] of [['Tâche',title],['Jour prévu',date]]){
+  for(const [name,input] of [['Collaborateur',recipient],['Tâche',title],['Jour prévu',date]]){
     const label=element('label',name,'field');
     label.append(input);
     form.append(label);
@@ -228,11 +234,17 @@ export function renderBentoAgenda({container,data,api,moveDay,eventDays,normaliz
   form.onsubmit=async event=>{
     event.preventDefault();
     if(new Date(date.value+'T12:00:00Z').getUTCDay()===0){feedback.textContent='Choisissez un jour du lundi au samedi.';return;}
-    const taskTitle=title.value.trim(),day=date.value;
+    const taskTitle=title.value.trim(),day=date.value,assigneeId=Number(recipient.value);
+    if(!taskTitle){feedback.textContent='Saisissez une tâche.';return;}
     submit.disabled=true;
     try{
-      const {id}=await api('/api/calendar/tasks','POST',{title:taskTitle,date:day,icon:'✅'});
+      const {id}=await api('/api/calendar/tasks','POST',{title:taskTitle,date:day,icon:'✅',assigneeId});
       if(!isCurrent())return;
+      if(String(assigneeId)!==String(currentUserId)){
+        title.value='';
+        feedback.textContent='Tâche ajoutée à l’agenda du collaborateur.';
+        return;
+      }
       events.push({id:'task-'+id,taskId:id,personalTask:true,title:taskTitle,completed:false,start:{date:day},end:{date:moveDay(day,1)}});
       week=moveDay(day,-((new Date(day+'T12:00:00Z').getUTCDay()+6)%7));
       title.value='';

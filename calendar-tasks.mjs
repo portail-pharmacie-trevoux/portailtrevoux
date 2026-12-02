@@ -1,3 +1,4 @@
+import {freshDirectoryCondition} from './collaborateurs.mjs';
 import {newsDeadline} from './news.mjs';
 import {reminderTaskPreset} from './public/news-reminder-presets.js';
 export const taskIcons=['✅','📌','📞','✉️','📦','📝','💊','🗣️','🎓','⭐'];
@@ -8,10 +9,30 @@ export function validateTask(body,fail){
  return {title,description,date,icon};
 }
 export function taskEvent(row){const end=new Date(row.task_date+'T12:00:00Z');end.setUTCDate(end.getUTCDate()+1);return {id:'task-'+row.id,taskId:row.id,personalTask:true,title:row.title,description:row.description,icon:row.icon,remind:true,start:{date:row.task_date},end:{date:end.toISOString().slice(0,10)}};}
-export function registerCalendarTasks({app,db,auth,ready,csrf,viewUniverse,fail,taskCompletion=false,personalOnly=false}){
+export function registerCalendarTasks({app,db,auth,ready,csrf,viewUniverse,fail,taskCompletion=false,personalOnly=false,initialAccessEmail=null}){
  const guards=[auth,ready,viewUniverse('Agenda'),csrf];
+ const recipientCondition=`active=TRUE AND ($2::text IS NULL OR (
+  email IS DISTINCT FROM 'admin-test@portailplus.invalid' AND ((${freshDirectoryCondition}) OR email=$2)
+ ))`;
+ const directoryEmail=personalOnly?initialAccessEmail:null;
+ if(taskCompletion)app.get('/api/calendar/task-recipients',auth,ready,viewUniverse('Agenda'),async(req,res)=>{
+  const {rows}=await db.query(`SELECT id,name FROM users WHERE ${recipientCondition} ORDER BY name,id`,[req.auth.id,directoryEmail]);
+  res.set('Cache-Control','private, no-store').json(rows);
+ });
  app.post('/api/calendar/tasks',...guards,async(req,res)=>{
   const v=validateTask(req.body,fail);
+  if(req.body.assigneeId!==undefined){
+   if(!taskCompletion||req.body.sourceMessageId!==undefined)throw fail(400,'Attribution de tâche indisponible.');
+   const assigneeId=req.body.assigneeId;
+   if(!Number.isSafeInteger(assigneeId)||assigneeId<1||assigneeId>2147483647)throw fail(400,'Choisissez un collaborateur.');
+   if(v.title.length>50)throw fail(400,'La tâche doit contenir 50 caractères maximum.');
+   if(new Date(v.date+'T12:00:00Z').getUTCDay()===0)throw fail(400,'Choisissez un jour du lundi au samedi.');
+   const {rows}=await db.query(`INSERT INTO calendar_tasks(user_id,title,description,task_date,icon)
+    SELECT id,$4,$5,$6,$7 FROM users WHERE id=$3 AND ${recipientCondition} RETURNING id`,
+    [req.auth.id,directoryEmail,assigneeId,v.title,v.description,v.date,v.icon]);
+   if(!rows.length)throw fail(404,'Ce collaborateur est indisponible.');
+   return res.status(201).json({id:rows[0].id});
+  }
   if(req.body.sourceMessageId!==undefined){
    if(personalOnly)throw fail(403,'Seules les tâches personnelles sont disponibles ici.');
    const source=Number(req.body.sourceMessageId);if(!Number.isSafeInteger(source)||source<1)throw fail(400,'Message invalide.');

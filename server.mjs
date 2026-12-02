@@ -325,7 +325,7 @@ export function createApp(db,config) {
     res.json({ok:true});
   });
   app.post('/api/google/sync',auth,ready,admin,csrf,async(req,res)=>{await sync();res.json({ok:true});});
-  registerCalendarTasks({app,db,auth,ready,csrf,viewUniverse,fail,taskCompletion:config.bentoAgenda,personalOnly:config.menuOnly});
+  registerCalendarTasks({app,db,auth,ready,csrf,viewUniverse,fail,taskCompletion:config.bentoAgenda,personalOnly:config.menuOnly,initialAccessEmail:config.initialAccessEmail});
   const personalCalendarEvents=registerCalendarReminders({app,db,auth,ready,csrf,viewUniverse,fail,getSetting,taskCompletion:config.bentoAgenda});
   app.get('/api/calendar',auth,ready,async(req,res)=>{
     if(!canAccess(req.auth,'Agenda'))throw fail(403,'Vous n’avez pas accès à l’agenda.');
