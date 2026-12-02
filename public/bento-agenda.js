@@ -246,14 +246,15 @@ export function renderBentoAgenda({container,data,api,moveDay,eventDays,normaliz
     try{
       const {id}=await api('/api/calendar/tasks','POST',{title:taskTitle,date:day,icon:'✅',assigneeId});
       if(!isCurrent())return;
+      form.reset();
+      recipient.value=String(assigneeId);
+      date.value=day;
       if(String(assigneeId)!==String(currentUserId)){
-        title.value='';
         feedback.textContent='Tâche ajoutée à l’agenda du collaborateur.';
         return;
       }
       events.push({id:'task-'+id,taskId:id,personalTask:true,title:taskTitle,completed:false,start:{date:day},end:{date:moveDay(day,1)}});
       week=moveDay(day,-((new Date(day+'T12:00:00Z').getUTCDay()+6)%7));
-      title.value='';
       drawResults();
       feedback.textContent='Tâche ajoutée.';
       draw();

@@ -201,7 +201,7 @@ async function openBentoAgenda(){
   const isCurrent=()=>currentUniverse==='Agenda'&&session?.user.id===userId&&view.isConnected;
   q('#content').replaceChildren(...(session.user.role==='admin'?[tools,view]:[view]));
   try{
-    const [data,module,recipients]=await Promise.all([api('/api/calendar'),import('/bento-agenda.js?v=20261202-agenda-sync'),api('/api/calendar/task-recipients')]);
+    const [data,module,recipients]=await Promise.all([api('/api/calendar'),import('/bento-agenda.js?v=20261202-task-reset'),api('/api/calendar/task-recipients')]);
     if(isCurrent())module.renderBentoAgenda({container:view,data,recipients,currentUserId:userId,api,moveDay,eventDays,normalizeSearch,today:parisDay(),onChanged:()=>void refreshBentoAgendaHome(),isCurrent});
   }catch(error){if(isCurrent())view.replaceChildren(node('p',error.message,'calendar-warning'));}
 
