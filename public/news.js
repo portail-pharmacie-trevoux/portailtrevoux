@@ -70,7 +70,16 @@ export async function renderNews({container,api,isAdmin=false,isCurrent=()=>true
       const message=group.latest, name=correspondents(message);
       const entry=node('details','','news-conversation');
       const summary=node('summary','','news-conversation-summary');
-      const initials=node('span',name.split(/\s+/).slice(0,2).map(part=>part[0]).join('').toUpperCase(),'news-conversation-avatar');
+      const sender=(message.sender||name).trim();
+      const initials=node('span','','news-conversation-avatar'+(message.priority==='important'?' is-important':''));
+      const job=normalize(String(message.sender_job||'').trim());
+      const jobIcons={pharmacien:'⚕',pharmacienne:'⚕',rayonniste:'📦',secretaire:'🗂',apprenti:'🏫',apprentie:'🏫','responsable merch':'🛍','responsable parapharmacie':'🧴'};
+      const watermark=node('span',Object.hasOwn(jobIcons,job)?jobIcons[job]:'👤','news-avatar-watermark');
+      if(['preparateur','preparatrice'].includes(job)){
+        watermark.innerHTML='<svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11h18c0 5-3 8-9 8s-9-3-9-8Zm6 8v2h6v-2m-4-8 6-8a2 2 0 0 1 3 2.6L15 11"/></svg>';
+      }
+      initials.title=sender;
+      initials.append(watermark,node('span',sender.split(/\s+/).slice(0,2).map(part=>part[0]).join('').toUpperCase()));
       initials.setAttribute('aria-hidden','true');
       const preview=node('span','','news-conversation-preview');
       preview.append(node('strong',name),node('span',[message.title,message.text].filter(Boolean).join(' · ')));
