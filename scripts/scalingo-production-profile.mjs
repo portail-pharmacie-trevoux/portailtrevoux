@@ -126,7 +126,9 @@ export async function createScalingoProductionApp(db,env,adapters={}){
     ['GET /api/mail/status','HEAD /api/mail/status','GET /api/integrations/google-health','POST /api/mail/connect','POST /api/mail/disconnect'].includes(request)||
     (request==='GET /auth/google/callback'&&String(req.query.state||'').startsWith('mail_'))
    );
-   if(!invitationRoute&&!invitationMailRoute&&!sessionRoute&&!pageOrAsset&&!calendarConnection&&!personalAgenda&&!merchandisingReview&&!freshDirectoryRoute(req))return res.status(503).json({error:'Seul le menu principal est disponible pour le moment.'});
+   const newsRead=['GET','HEAD'].includes(req.method)&&/^\/api\/news(?:\/(?:recipients|sent|threads\/[1-9]\d*|[1-9]\d*\/attachment))?$/.test(path);
+   const newsWrite=request==='POST /api/news'||(req.method==='PATCH'&&/^\/api\/news\/[1-9]\d*$/.test(path));
+   if(!newsRead&&!newsWrite&&!invitationRoute&&!invitationMailRoute&&!sessionRoute&&!pageOrAsset&&!calendarConnection&&!personalAgenda&&!merchandisingReview&&!freshDirectoryRoute(req))return res.status(503).json({error:'Seul le menu principal est disponible pour le moment.'});
   }
   if(req.path.startsWith('/staging-')||req.path.startsWith('/api/staging-')||req.path==='/api/collaborateurs/import')return res.status(403).json({error:'Outil de préparation indisponible en production.'});
   const p=req.path,cap=config.capabilities;
