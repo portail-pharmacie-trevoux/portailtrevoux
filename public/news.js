@@ -10,7 +10,7 @@ const date=value=>new Date(value).toLocaleString('fr-FR',{timeZone:'Europe/Paris
 export async function renderNews({container,api,isAdmin=false,isCurrent=()=>true,onChanged=()=>{},onOpenPlanning=()=>{},onOpenOrders=()=>{},onOpenMerchandising=()=>{}}){
   const [recipients,initialMessages,initialSent]=await Promise.all([api('/api/news/recipients'),api('/api/news'),api('/api/news/sent')]);
   if(!isCurrent())return;
-  const expandedThreads=new Set(),openConversations=new Set(),threadCache=new Map();let sentMessages=initialSent,replyTo=null;let messages=initialMessages,filter='all',request=0,sending=false;
+  const expandedThreads=new Set(),openConversations=new Set(),threadCache=new Map();let sentMessages=initialSent,replyTo=null;let messages=initialMessages,filter='unseen',request=0,sending=false;
   const note=node('p','Les messages non archivés disparaissent automatiquement au bout de 15 jours. Cochez « Archiver » pour conserver un message dans votre espace.','news-retention');
   const layout=node('div','','news-layout'),compose=node('dialog','','news-compose people-administration-dialog news-compose-dialog'),inbox=node('section','','news-inbox');
   const form=node('form'),composeTitle=node('h2','Nouveau message'),replyContext=node('p','','field-note');replyContext.hidden=true;const composeHeader=node('header');
@@ -49,7 +49,7 @@ export async function renderNews({container,api,isAdmin=false,isCurrent=()=>true
   const list=node('div','','news-message-list');list.setAttribute('aria-live','polite');
   const filterLabel=node('label','Afficher');filterLabel.htmlFor='news-filter';
   const selector=node('select');selector.id='news-filter';
-  [['all','Tous les messages'],['unseen','Messages non lus'],['sent','Messages envoyés'],['seen','Messages lus'],['archived','Messages archivés']].forEach(([value,label])=>{const option=node('option',label);option.value=value;selector.append(option);});
+  [['unseen','Non lus'],['sent','Messages envoyés'],['seen','Messages lus'],['archived','Messages archivés']].forEach(([value,label])=>{const option=node('option',label);option.value=value;selector.append(option);});
   const inboxError=node('p','','error');inboxError.setAttribute('role','alert');
   const keywords=node('input','','news-keywords');
   keywords.type='search';
@@ -61,7 +61,7 @@ export async function renderNews({container,api,isAdmin=false,isCurrent=()=>true
     const outgoing=filter==='sent';
     const terms=normalize(keywords.value.trim()).split(/\s+/).filter(Boolean);
     const visible=(outgoing?sentMessages:messages).filter(message=>{
-      if(!outgoing&&filter!=='all'&&(filter==='archived'?!message.archived:message.archived||message.seen!==(filter==='seen')))return false;
+      if(!outgoing&&(filter==='archived'?!message.archived:message.archived||message.seen!==(filter==='seen')))return false;
       const searchable=normalize([correspondents(message),message.title,message.text,message.attachment_name].filter(Boolean).join(' '));
       return terms.every(term=>searchable.includes(term));
     });
