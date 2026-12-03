@@ -43,7 +43,23 @@ export async function renderEconomicIndicators({container,api,isAdmin,isCurrent}
     const add=(label,value,baseline)=>{
       const row=body.insertRow(),heading=element('th',label);heading.scope='row';row.append(heading);
       const delta=baseline===null?null:value-baseline;
-      for(const text of [format.format(value/100),baseline===null?'—':format.format(baseline/100),delta===null?'—':format.format(delta/100),baseline?percent.format(delta/Math.abs(baseline)):'—'])row.insertCell().textContent=text;
+      for(const text of [format.format(value/100),baseline===null?'—':format.format(baseline/100),delta===null?'—':format.format(delta/100)])row.insertCell().textContent=text;
+      const change=row.insertCell();
+      if(delta===null){
+        change.textContent='—';
+        return;
+      }
+      const trend=delta>0?['↑','Hausse','#176647','#e4f4eb']:delta<0?['↓','Baisse','#a02235','#fdebee']:['→','Stable','#435362','#edf0f3'];
+      const badge=element('span');
+      badge.style.cssText='display:inline-flex;align-items:center;gap:.45rem;padding:.3rem .6rem;border-radius:.65rem;white-space:nowrap;font-weight:700';
+      badge.style.color=trend[2];
+      badge.style.backgroundColor=trend[3];
+      const arrow=element('span',trend[0]);
+      arrow.setAttribute('aria-hidden','true');
+      arrow.style.fontSize='1.25em';
+      badge.append(arrow,element('span',baseline?trend[1]+' '+percent.format(delta/Math.abs(baseline)):trend[1]));
+      if(!baseline&&delta)badge.title='Pourcentage indisponible : CA de référence nul.';
+      change.append(badge);
     };
     add('Total officine',total(current),previous?total(previous):null);
     const rates=new Set([...current.rates,...(previous?.rates||[])].map(row=>row.rate));
