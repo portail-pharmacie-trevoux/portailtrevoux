@@ -212,7 +212,9 @@ export async function renderNews({container,api,isAdmin=false,isCurrent=()=>true
     message.required=true;
     const status=node('p','','status-line');
     status.setAttribute('role','status');
-    const save=node('button','Télécharger le brouillon','btn primary');
+    const savedDrafts=[];
+    const draftList=node('div','','news-automation-list');
+    const save=node('button','Ajouter le brouillon','btn primary');
     save.type='submit';
     draftForm.append(save,status);
     draftForm.onsubmit=event=>{
@@ -228,14 +230,37 @@ export async function renderNews({container,api,isAdmin=false,isCurrent=()=>true
         config:{frequency:frequency.value,startDate:startDate.value,time:time.value,timezone:'Europe/Paris',text:message.value.trim(),audience:{mode:audience.value,userIds:selectedPeople.map(person=>person.id),serviceIds:[]}},
         recipients:selectedPeople
       };
-      const download=node('a');
-      download.download='brouillon-envoi-portailplus.json';
-      download.href=URL.createObjectURL(new Blob([JSON.stringify(draft,null,2)],{type:'application/json'}));
-      download.click();
-      setTimeout(()=>URL.revokeObjectURL(download.href),1000);
-      status.textContent='Brouillon téléchargé.';
+      savedDrafts.push({...draft,activationRequested:false});
+      drawDrafts();
+      draftForm.reset();
+      people.hidden=true;
+      status.textContent='Brouillon ajouté à la liste.';
     };
-    section.append(node('summary','Automatisation des envois'),node('p','Prépare un envoi et télécharge son brouillon pour le conserver.','field-note'),draftForm);
+    function drawDrafts(){
+      draftList.replaceChildren();
+      for(const draft of savedDrafts){
+        const row=node('section','','news-automation-row');
+        const label=node('p',draft.activationRequested?'À activer après intégration':'Désactivé','field-note');
+        const toggle=button(draft.activationRequested?'Désactiver':'Activer',()=>{
+          draft.activationRequested=!draft.activationRequested;
+          drawDrafts();
+        });
+        row.append(node('strong',draft.name),label,toggle,button('Télécharger',()=>{
+          const download=node('a');
+          download.download='brouillon-envoi-portailplus.json';
+          download.href=URL.createObjectURL(new Blob([JSON.stringify(draft,null,2)],{type:'application/json'}));
+          download.click();
+          setTimeout(()=>URL.revokeObjectURL(download.href),1000);
+        }),button('Supprimer',()=>{
+          if(!confirm('Supprimer ce brouillon de la liste ?'))return;
+          savedDrafts.splice(savedDrafts.indexOf(draft),1);
+          drawDrafts();
+          status.textContent='Brouillon supprimé.';
+        },'btn small danger'));
+        draftList.append(row);
+      }
+    }
+    section.append(node('summary','Automatisation des envois'),node('p','Les brouillons restent disponibles tant que la Messagerie est ouverte. Télécharge-les pour les conserver. L’état choisi sera repris lors de leur préparation sur Scalingo.','field-note'),draftForm,draftList);
     admin.append(node('summary','Administration'),section);
     toolbar.append(admin);
     container.prepend(toolbar);
