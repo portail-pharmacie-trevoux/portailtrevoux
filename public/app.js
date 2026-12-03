@@ -314,7 +314,9 @@ function renderPeople(){
     options.append(testers);
     dialog.append(header,options);
     const manage=node('section','','people-workspace-manage');
-    manage.append(node('h3','Administration'),button('Ouvrir l’administration',()=>dialog.showModal(),'btn'));
+    const openAdministration=button('Administration',()=>dialog.showModal(),'btn admin-menu-trigger');
+    openAdministration.setAttribute('aria-haspopup','dialog');
+    manage.append(openAdministration);
     const workspace=node('div','','people-workspace people-workspace-admin-only');
     workspace.append(manage);
     content.prepend(workspace,dialog);
