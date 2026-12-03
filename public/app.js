@@ -253,7 +253,13 @@ async function openUniverse(name,{menuRoot=false}={}){
     q('#hr-import-action')?.remove();q('#universe-publications')?.remove();
     q('#global-message').textContent='';q('#feedback').textContent='';q('#description').textContent='';
     setPeopleAddActions(false);setUniverseHeading(name);
-    q('#content').replaceChildren(node('p','Aucun indicateur configuré.','empty'));
+    const indicatorView=node('div');
+    q('#content').replaceChildren(indicatorView);
+    const isCurrent=()=>indicatorView.isConnected&&currentUniverse===name&&!!session;
+    try{
+      const {renderEconomicIndicators}=await import('/economic-indicators.js?v=20261204-monthly');
+      if(isCurrent())await renderEconomicIndicators({container:indicatorView,api,isAdmin:session.user.role==='admin',isCurrent});
+    }catch(error){if(isCurrent())indicatorView.textContent=error.message;}
     return;
   }
   if(name==='Agenda'&&q('#home .bento-menu')&&tileAllowed(name))return openBentoAgenda();
