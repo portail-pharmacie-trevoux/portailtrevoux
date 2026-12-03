@@ -720,3 +720,34 @@ details.employee-record-admin[open]{background:transparent;border:0}
   background:var(--admin-panel-background);
   border-color:var(--admin-panel-heading);
 }
+
+/* Administration dialogs reuse the Collaborateurs header and palette. */
+.universe-administration-dialog details.admin-menu[open][open]{
+  display:block;
+  position:static;
+  box-sizing:border-box;
+  width:100%;
+  margin:16px 0 0;
+  padding:0;
+  border:0;
+  background:transparent;
+}
+.universe-administration-dialog details.admin-menu>summary[hidden]{display:none}
+.universe-administration-dialog .admin-menu> :is(.admin-menu-actions,.action-row,.module-review-admin-actions,.schedule-admin-tools,.employee-record-admin-actions,.music-admin-actions){
+  position:static;
+  display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));
+  width:100%;
+  min-width:0;
+  max-width:none;
+  padding:0;
+  margin:0;
+  gap:12px;
+  border:0;
+  background:transparent;
+  box-shadow:none;
+}
+.universe-administration-dialog .admin-menu> :is(.admin-menu-actions,.action-row,.module-review-admin-actions,.schedule-admin-tools,.employee-record-admin-actions,.music-admin-actions)>.btn{
+  text-align:left;
+  white-space:normal;
+}
