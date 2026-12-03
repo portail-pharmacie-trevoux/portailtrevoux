@@ -9,7 +9,7 @@ const fail=(status,message)=>Object.assign(Error(message),{status});
 function scalingoAdministratorAuth(db,testOnly,allowsPortalUser=()=>true){return async(req,res,next)=>{try{
  const raw=req.headers.cookie?.split(';').map(x=>x.trim()).find(x=>x.startsWith('trevoux_session='))?.slice(16);
  if(!raw||! /^[\w-]{43}$/.test(raw))throw fail(401,'Connexion administrateur requise.');
- const row=(await db.query('SELECT u.id,u.email,u.role,u.active,u.must_change,s.csrf FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.id=$1 AND s.expires_at>now()',[digest(raw)])).rows[0];
+ const row=(await db.query('SELECT u.id,u.email,u.role,u.active,u.must_change,u.first_name,u.last_name,u.directory_key,u.invitation_sent_at,s.csrf FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.id=$1 AND s.expires_at>now()',[digest(raw)])).rows[0];
  if(!row||!allowsPortalUser(row)||(testOnly&&row.email!=='admin-test@portailplus.invalid')||row.role!=='admin'||!row.active||row.must_change)throw fail(403,testOnly?'Administrateur TEST uniquement, mot de passe personnel requis.':'Administrateur actif uniquement, mot de passe personnel requis.');
  req.cleanupAdmin=row;next();
  }catch(e){next(e);}};}
