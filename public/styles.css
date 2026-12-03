@@ -777,3 +777,9 @@ dialog.news-compose-dialog>form{padding-top:12px}
  .news-conversation-summary{flex-wrap:wrap}
  .news-conversation .news-message{max-width:100%}
 }
+
+.news-conversation-avatar{position:relative;overflow:hidden;border:2px solid transparent;box-sizing:border-box}
+.news-conversation-avatar.is-important{border-color:#c92e40}
+.news-conversation-avatar>span{grid-area:1 / 1}
+.news-avatar-watermark{opacity:.22;font-size:30px;line-height:1}
+.news-conversation-avatar>span:last-child{position:relative}
