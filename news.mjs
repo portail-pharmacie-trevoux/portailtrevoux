@@ -92,6 +92,12 @@ export function registerNews({app,db,auth,ready,csrf,viewUniverse,fail,uploadPar
     if(!row)throw fail(404,'Pièce jointe indisponible ou message expiré.');
     res.type(row.attachment_type).attachment(row.attachment_name).send(row.attachment_content);
   });
+  app.delete('/api/news/:id',auth,ready,access,csrf,async(req,res)=>{
+    const id=Number(req.params.id);
+    if(!Number.isSafeInteger(id)||id<1)throw fail(400,'Message invalide.');
+    await db.query('DELETE FROM team_message_recipients WHERE message_id=$1 AND user_id=$2',[id,req.auth.id]);
+    res.json({ok:true});
+  });
   app.patch('/api/news/:id',auth,ready,access,csrf,async(req,res)=>{
     const id=Number(req.params.id),body=req.body;
     if(!Number.isSafeInteger(id)||id<1||!body||!Object.keys(body).length||Object.keys(body).some(key=>!['seen','archived'].includes(key)||typeof body[key]!=='boolean'))throw fail(400,'Modification du message invalide.');
