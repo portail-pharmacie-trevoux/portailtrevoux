@@ -67,9 +67,13 @@ export function productionConfig(env,adapters={}){
   config.initialAccessEmail=initialAccessEmail;
   config.menuOnly=menuOnly;
   const teamInvitations=menuOnly&&capabilities.mailDelivery;
-  config.allowsInvitedUser=user=>teamInvitations&&user?.active===true&&user.role==='employee'&&(
-   user.directory_key?.startsWith('scalingo-new-directory:')||
-   (user.email?.trim().toLowerCase()==='factures.phdt@gmail.com'&&user.first_name?.trim().toLowerCase()==='sarah'&&user.last_name?.trim().toLowerCase()==='dias')
+  const isSarahDirectoryAccount=user=>
+   user.email?.trim().toLowerCase()==='factures.phdt@gmail.com'&&
+   user.first_name?.trim().toLowerCase()==='sarah'&&
+   user.last_name?.trim().toLowerCase()==='dias';
+  config.allowsInvitedUser=user=>teamInvitations&&user?.active===true&&(
+   (user.role==='employee'&&(user.directory_key?.startsWith('scalingo-new-directory:')||isSarahDirectoryAccount(user)))||
+   (user.role==='admin'&&isSarahDirectoryAccount(user))
   );
   config.allowsPortalUser=user=>user?.active===true&&(
    (user.email===initialAccessEmail&&user.role==='admin')||(config.allowsInvitedUser(user)&&!!user.invitation_sent_at&&!user.must_change)
