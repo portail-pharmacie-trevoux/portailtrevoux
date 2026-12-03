@@ -10,10 +10,15 @@ const date=value=>new Date(value).toLocaleString('fr-FR',{timeZone:'Europe/Paris
 export async function renderNews({container,api,isAdmin=false,isCurrent=()=>true,onChanged=()=>{},onOpenPlanning=()=>{},onOpenOrders=()=>{},onOpenMerchandising=()=>{}}){
   const [recipients,initialMessages,initialSent]=await Promise.all([api('/api/news/recipients'),api('/api/news'),api('/api/news/sent')]);
   if(!isCurrent())return;
-  const expandedThreads=new Set(),threadCache=new Map();let sentMessages=initialSent,view='inbox',replyTo=null;let messages=initialMessages,filter='all',request=0,sending=false;
+  const expandedThreads=new Set(),threadCache=new Map();let sentMessages=initialSent,replyTo=null;let messages=initialMessages,filter='all',request=0,sending=false;
   const note=node('p','Les messages non archivés disparaissent automatiquement au bout de 15 jours. Cochez « Archiver » pour conserver un message dans votre espace.','news-retention');
-  const layout=node('div','','news-layout'),compose=node('section','','news-compose'),inbox=node('section','','news-inbox');
-  const form=node('form'),composeTitle=node('h3','Envoyer un message court'),replyContext=node('p','','field-note');replyContext.hidden=true;form.append(composeTitle,replyContext);
+  const layout=node('div','','news-layout'),compose=node('dialog','','news-compose people-administration-dialog news-compose-dialog'),inbox=node('section','','news-inbox');
+  const form=node('form'),composeTitle=node('h2','Nouveau message'),replyContext=node('p','','field-note');replyContext.hidden=true;const composeHeader=node('header');
+  composeTitle.id='news-compose-title';
+  compose.setAttribute('aria-labelledby',composeTitle.id);
+  composeHeader.append(composeTitle,button('Fermer',()=>compose.close(),'btn'));
+  compose.append(composeHeader);
+  form.append(replyContext);
   const titleLabel=node('label','Titre (facultatif)','field'),messageTitle=node('input');messageTitle.type='text';messageTitle.id='news-title';messageTitle.maxLength=120;messageTitle.placeholder='Objet du message';titleLabel.htmlFor=messageTitle.id;
   const textLabel=node('label','Votre message (500 caractères maximum)','field');textLabel.htmlFor='news-text';
   const text=node('textarea');text.id='news-text';text.rows=5;text.maxLength=1000;text.required=true;text.placeholder='Une information, un rappel, un mot pour l’équipe…';
@@ -37,21 +42,47 @@ export async function renderNews({container,api,isAdmin=false,isCurrent=()=>true
   fieldset.append(searchLabel,search,selectionActions,choices,selection);
   const feedback=node('p','','field-note');feedback.setAttribute('role','status');feedback.setAttribute('aria-live','polite');
   const submit=node('button','Envoyer le message','btn primary');submit.type='submit';submit.disabled=!recipients.length;
-  const priorityLabel=node('label','Priorité'),priority=node('select');priority.setAttribute('aria-label','Priorité du message');for(const [value,label]of [['normal','Normale'],['important','Important']]){const option=node('option',label);option.value=value;priority.append(option);}priorityLabel.append(priority);const attachmentLabel=node('label','Pièce jointe (facultative)','field'),attachment=node('input'),attachmentNote=node('p','PDF, Word (.docx), JPEG ou PNG · 10 Mo maximum.','field-note');attachment.type='file';attachment.id='news-attachment';attachment.accept='.pdf,.docx,.jpg,.jpeg,.png';attachmentLabel.htmlFor=attachment.id;const removeAttachment=button('Retirer la pièce jointe',()=>{attachment.value='';removeAttachment.hidden=true;});removeAttachment.hidden=true;attachment.onchange=()=>{removeAttachment.hidden=!attachment.files.length;};const cancelReply=button('Annuler le mode réponse',()=>{if(!sending)resetReply();});cancelReply.hidden=true;function resetReply(){replyTo=null;messageTitle.value='';submit.textContent='Envoyer le message';composeTitle.textContent='Envoyer un message court';replyContext.hidden=true;cancelReply.hidden=true;boxes.forEach(({input})=>input.disabled=false);selectAll.disabled=clear.disabled=false;}
+  const priorityLabel=node('label','Priorité'),priority=node('select');priority.setAttribute('aria-label','Priorité du message');for(const [value,label]of [['normal','Normale'],['important','Important']]){const option=node('option',label);option.value=value;priority.append(option);}priorityLabel.append(priority);const attachmentLabel=node('label','Pièce jointe (facultative)','field'),attachment=node('input'),attachmentNote=node('p','PDF, Word (.docx), JPEG ou PNG · 10 Mo maximum.','field-note');attachment.type='file';attachment.id='news-attachment';attachment.accept='.pdf,.docx,.jpg,.jpeg,.png';attachmentLabel.htmlFor=attachment.id;const removeAttachment=button('Retirer la pièce jointe',()=>{attachment.value='';removeAttachment.hidden=true;});removeAttachment.hidden=true;attachment.onchange=()=>{removeAttachment.hidden=!attachment.files.length;};const cancelReply=button('Annuler le mode réponse',()=>{if(!sending)resetReply();});cancelReply.hidden=true;function resetReply(){replyTo=null;messageTitle.value='';submit.textContent='Envoyer le message';composeTitle.textContent='Nouveau message';replyContext.hidden=true;cancelReply.hidden=true;boxes.forEach(({input})=>input.disabled=false);selectAll.disabled=clear.disabled=false;}
   const expiryLabel=node('label','Expiration anticipée (facultative)','field'),expiry=node('input');expiry.type='date';expiry.id='news-expiry';expiryLabel.htmlFor=expiry.id;const todayParts=Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Paris',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date()).map(p=>[p.type,p.value]));expiry.min=todayParts.year+'-'+todayParts.month+'-'+todayParts.day;const maxExpiry=new Date(expiry.min+'T12:00:00Z');maxExpiry.setUTCDate(maxExpiry.getUTCDate()+14);expiry.max=maxExpiry.toISOString().slice(0,10);expiryLabel.append(expiry);const expiryNote=node('p','Sans date : conservation de 15 jours. Une date choisie fait expirer le message à la fin de cette journée. Les copies archivées restent conservées.','field-note');
   form.append(titleLabel,messageTitle,textLabel,text,count,priorityLabel,expiryLabel,expiryNote,fieldset,attachmentLabel,attachment,attachmentNote,removeAttachment,cancelReply,submit,feedback);compose.append(form);
-  const heading=node('div','','news-inbox-heading');heading.append(node('h3','Mes messages reçus'));
+  const heading=node('div','','news-inbox-heading');
   const list=node('div','','news-message-list');list.setAttribute('aria-live','polite');
   const filterLabel=node('label','Afficher');filterLabel.htmlFor='news-filter';
   const selector=node('select');selector.id='news-filter';
-  [['all','Tous les messages'],['unseen','Non vus'],['current','Non archivés'],['archived','Archivés']].forEach(([value,label])=>{const option=node('option',label);option.value=value;selector.append(option);});
+  [['all','Tous les messages'],['unseen','Messages non lus'],['sent','Messages envoyés'],['seen','Messages lus'],['archived','Messages archivés']].forEach(([value,label])=>{const option=node('option',label);option.value=value;selector.append(option);});
   const inboxError=node('p','','error');inboxError.setAttribute('role','alert');
+  const keywords=node('input','','news-keywords');
+  keywords.type='search';
+  keywords.placeholder='Rechercher par mot-clé';
+  keywords.setAttribute('aria-label','Rechercher par mot-clé');
+  const correspondents=message=>message.sender||message.recipients?.map(person=>person.name).join(', ')||'Vous';
   const redraw=()=>{
     list.replaceChildren();
-    if(view==='sent'){list.append(node('p','Messages envoyés au cours des 15 derniers jours. Le suivi correspond aux cases « Vu » cochées par les destinataires.','field-note'));for(const group of groupNewsThreads(sentMessages))list.append(threadCard(group,true));if(!sentMessages.length)list.append(node('p','Aucun message envoyé disponible.','empty'));return;}
-    const visible=messages.filter(m=>filter==='all'||(filter==='unseen'?!m.seen:filter==='archived'?m.archived:!m.archived));
-    if(!visible.length){list.append(node('p',filter==='archived'?'Aucun message archivé.':'Aucun message reçu dans cette sélection.','empty'));return;}
-    for(const group of groupNewsThreads(visible))list.append(threadCard(group,false));
+    const outgoing=filter==='sent';
+    const terms=normalize(keywords.value.trim()).split(/\s+/).filter(Boolean);
+    const visible=(outgoing?sentMessages:messages).filter(message=>{
+      if(!outgoing&&filter!=='all'&&(filter==='archived'?!message.archived:message.archived||message.seen!==(filter==='seen')))return false;
+      const searchable=normalize([correspondents(message),message.title,message.text,message.attachment_name].filter(Boolean).join(' '));
+      return terms.every(term=>searchable.includes(term));
+    });
+    if(!visible.length){list.append(node('p','Aucun message dans cette sélection.','empty'));return;}
+    for(const group of groupNewsThreads(visible)){
+      const message=group.latest, name=correspondents(message);
+      const entry=node('details','','news-conversation');
+      const summary=node('summary','','news-conversation-summary');
+      const initials=node('span',name.split(/\s+/).slice(0,2).map(part=>part[0]).join('').toUpperCase(),'news-conversation-avatar');
+      initials.setAttribute('aria-hidden','true');
+      const preview=node('span','','news-conversation-preview');
+      preview.append(node('strong',name),node('span',[message.title,message.text].filter(Boolean).join(' · ')));
+      const timestamp=node('time',date(message.created_at));
+      timestamp.dateTime=message.created_at;
+      summary.append(initials,preview,timestamp);
+      if(!outgoing&&!message.seen)summary.append(node('span','Non lu','news-conversation-unread'));
+      if(message.priority==='important')summary.append(node('span','Prioritaire','news-conversation-priority'));
+      entry.append(summary);
+      entry.addEventListener('toggle',()=>{if(entry.open&&entry.childElementCount===1)entry.append(threadCard(group,outgoing));});
+      list.append(entry);
+    }
   };
   function originBadge(message,outgoing=false){const kind=messageKind(message),labels={colleague:outgoing?'✉ Message envoyé':'👤 Message d’un collègue',reply:outgoing?'↩ Réponse envoyée':'↩ Réponse',automatic:'⚙ Notification automatique'};return node('span',labels[kind],'news-origin-badge '+kind);}
   function receivedCard(message,threaded=false){
@@ -65,7 +96,7 @@ export async function renderNews({container,api,isAdmin=false,isCurrent=()=>true
       if(Array.isArray(message.challenge_digest)&&message.challenge_digest.length){const digest=node('ul','','news-challenge-digest');for(const challenge of message.challenge_digest){const item=node('li'),number=new Intl.NumberFormat('fr-FR',{maximumFractionDigits:2}).format(Number(challenge.target));item.append(node('strong',challenge.title),node('span',challenge.laboratory+' · Objectif collectif : '+number+(challenge.metric==='units'?' unités vendues':' € de chiffre d’affaires')));digest.append(item);}card.append(digest);}
       if(message.attachment_name)card.append(attachmentLink(message));
       const actions=node('div','','news-message-actions');actions.append(button('Imprimer',()=>printNewsMessage(card,{hasAttachment:!!message.attachment_name})));
-      const reply=button('Répondre',()=>{if(sending)return;replyTo=message.id;messageTitle.value=message.title||'';submit.textContent='Envoyer la réponse';cancelReply.hidden=false;selectAll.disabled=clear.disabled=true;selected.clear();boxes.forEach(({person,input})=>{input.disabled=true;input.checked=person.id===message.sender_id;if(input.checked)selected.add(person.id);});search.value='';boxes.forEach(({label})=>label.hidden=false);updateSelection();composeTitle.textContent='Répondre à '+message.sender;replyContext.hidden=false;replyContext.textContent='En réponse au message du '+date(message.created_at)+' : '+message.text;feedback.textContent='Le destinataire de votre réponse est '+message.sender+'.';form.scrollIntoView?.({behavior:'smooth',block:'start'});text.focus();});reply.disabled=!recipients.some(p=>p.id===message.sender_id);if(reply.disabled)reply.title='Cet expéditeur ne fait plus partie des collaborateurs actifs.';actions.append(reply);
+      const reply=button('Répondre',()=>{if(sending)return;replyTo=message.id;messageTitle.value=message.title||'';submit.textContent='Envoyer la réponse';cancelReply.hidden=false;selectAll.disabled=clear.disabled=true;selected.clear();boxes.forEach(({person,input})=>{input.disabled=true;input.checked=person.id===message.sender_id;if(input.checked)selected.add(person.id);});search.value='';boxes.forEach(({label})=>label.hidden=false);updateSelection();composeTitle.textContent='Répondre à '+message.sender;replyContext.hidden=false;replyContext.textContent='En réponse au message du '+date(message.created_at)+' : '+message.text;feedback.textContent='Le destinataire de votre réponse est '+message.sender+'.';if(!compose.open)compose.showModal();text.focus();});reply.disabled=!recipients.some(p=>p.id===message.sender_id);if(reply.disabled)reply.title='Cet expéditeur ne fait plus partie des collaborateurs actifs.';actions.append(reply);
       const controls=[];
       for(const [key,labelText] of (message.can_archive===false?[['seen','Vu']]:[['seen','Vu'],['archived','Archiver']])){
         const label=node('label'),input=node('input');input.type='checkbox';input.checked=message[key];input.setAttribute('aria-label',labelText+' : message de '+message.sender+' du '+date(message.created_at));controls.push(input);
@@ -94,8 +125,12 @@ export async function renderNews({container,api,isAdmin=false,isCurrent=()=>true
   async function reload(){const current=++request;const [result,sent]=await Promise.all([api('/api/news'),api('/api/news/sent')]);if(isCurrent()&&current===request){messages=result;sentMessages=sent;threadCache.clear();redraw();}}
   selector.onchange=()=>{filter=selector.value;redraw();};
   const refresh=button('Actualiser',async()=>{refresh.disabled=true;inboxError.textContent='';try{await reload();onChanged();}catch(e){if(isCurrent())inboxError.textContent=e.message;}finally{refresh.disabled=false;}});
-  const inboxTab=button('Messages reçus',()=>{view='inbox';selector.disabled=false;redraw();}),sentTab=button('Messages envoyés',async()=>{view='sent';selector.disabled=true;try{await reload();}catch(e){inboxError.textContent=e.message;}});heading.append(inboxTab,sentTab,refresh);const filters=node('div','','news-filters');filters.append(filterLabel,selector);
-  inbox.append(heading,filters,node('p','Du plus récent au plus ancien. Cochez « Vu » pour confirmer votre lecture.','field-note'),inboxError,list);
+  const newMessage=button('+ Nouveau message',()=>{if(replyTo!==null)resetReply();compose.showModal();},'btn primary');
+  newMessage.setAttribute('aria-haspopup','dialog');
+  const filters=node('div','','news-filters');filters.append(keywords,filterLabel,selector);
+  keywords.oninput=redraw;
+  heading.append(filters,refresh,newMessage);
+  inbox.append(heading,inboxError,list);
   form.onsubmit=async e=>{
     e.preventDefault();if(sending)return;feedback.textContent='';updateCount();
     if(!messageTitle.reportValidity()||!text.reportValidity())return;
@@ -103,11 +138,11 @@ export async function renderNews({container,api,isAdmin=false,isCurrent=()=>true
     if(!selected.size){feedback.textContent='Sélectionnez au moins un destinataire.';return;}
     sending=true;form.inert=true;submit.disabled=true;attachment.disabled=true;removeAttachment.disabled=true;
     try{const body={title:messageTitle.value.trim()||null,text:text.value.trim(),priority:priority.value,recipients:[...selected],expiresOn:expiry.value||null,...(replyTo!==null?{replyTo}:{})},file=attachment.files[0];if(file){if(!/\.(pdf|docx|jpe?g|png)$/i.test(file.name)||!file.size||file.size>10*1024*1024)throw Error('Choisissez un PDF, Word, JPEG ou PNG de 10 Mo maximum.');feedback.textContent='Envoi du message et de la pièce jointe…';const fileData=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result.split(',')[1]);reader.onerror=()=>reject(Error('Impossible de lire la pièce jointe.'));reader.readAsDataURL(file);});body.attachment={fileName:file.name,fileData};}const result=await api('/api/news','POST',body);if(!isCurrent())return;
-      resetReply();form.reset();selected.clear();boxes.forEach(({input})=>input.checked=false);updateSelection();text.value='';attachment.value='';removeAttachment.hidden=true;updateCount();feedback.textContent='Message envoyé à '+result.sent+' collaborateur'+(result.sent>1?'s':'')+'.';
+      resetReply();form.reset();selected.clear();boxes.forEach(({input})=>input.checked=false);updateSelection();text.value='';attachment.value='';removeAttachment.hidden=true;updateCount();note.textContent='Message envoyé à '+result.sent+' collaborateur'+(result.sent>1?'s':'')+'.';compose.close();filter=selector.value='sent';
       try{await reload();}catch(e){inboxError.textContent=e.message;}onChanged();
     }catch(e){if(isCurrent())feedback.textContent=e.message;}finally{sending=false;form.inert=false;submit.disabled=!recipients.length;attachment.disabled=false;removeAttachment.disabled=false;}
   };
-  layout.append(compose,inbox);container.replaceChildren(note,layout);
+  layout.classList.add('news-conversation-layout');layout.append(inbox,compose);container.replaceChildren(note,layout);
   if(isAdmin){const toolbar=node('div','','news-automation-toolbar universe-toolbar'),admin=node('details','','admin-menu news-automation-menu'),summary=node('summary','Administration'),body=node('div');admin.append(summary,body);toolbar.append(admin);container.prepend(toolbar);let loaded=false;admin.ontoggle=async()=>{if(!admin.open||loaded)return;loaded=true;body.textContent='Chargement des programmations…';try{if(!document.querySelector('link[href="/news-automations.css"]')){const css=document.createElement('link');css.rel='stylesheet';css.href='/news-automations.css';document.head.append(css);}const module=await import('/news-automations.js');if(isCurrent())await module.renderNewsAutomations({container:body,api,isCurrent});}catch(error){body.textContent=error.message;loaded=false;}};}
   redraw();
 }
