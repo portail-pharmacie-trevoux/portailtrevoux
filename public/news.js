@@ -166,6 +166,79 @@ export async function renderNews({container,api,isAdmin=false,isCurrent=()=>true
     }catch(e){if(isCurrent())feedback.textContent=e.message;}finally{sending=false;form.inert=false;submit.disabled=!recipients.length;attachment.disabled=false;removeAttachment.disabled=false;}
   };
   layout.classList.add('news-conversation-layout');layout.append(inbox,compose);container.replaceChildren(note,layout);
-  if(isAdmin){const toolbar=node('div','','news-automation-toolbar universe-toolbar'),admin=node('details','','admin-menu news-automation-menu'),summary=node('summary','Administration'),body=node('div');const section=node('details','','news-automation-option');section.append(node('summary','Automatisation des envois'),body);admin.append(summary,section);toolbar.append(admin);container.prepend(toolbar);let loaded=false;section.ontoggle=async()=>{if(!section.open||loaded)return;loaded=true;body.textContent='Chargement des programmations…';try{if(!document.querySelector('link[href="/news-automations.css"]')){const css=document.createElement('link');css.rel='stylesheet';css.href='/news-automations.css';document.head.append(css);}const module=await import('/news-automations.js?v=20261203-inventory');if(isCurrent())await module.renderNewsAutomations({container:body,api,isCurrent,readOnly:location.hostname.endsWith('portailplus-officine.fr')||location.hostname==='portailplus-hds.osc-fr1.scalingo.io'});}catch(error){body.textContent=error.message;loaded=false;}};}
+  if(isAdmin){
+    const toolbar=node('div','','news-automation-toolbar universe-toolbar');
+    const admin=node('details','','admin-menu news-automation-menu');
+    const section=node('details','','news-automation-option');
+    const draftForm=node('form','','news-automation-form');
+    const field=(label,control)=>{
+      const wrapper=node('label',label,'field');
+      wrapper.append(control);
+      draftForm.append(wrapper);
+      return control;
+    };
+    const draftName=field('Nom de la programmation',node('input'));
+    draftName.required=true;
+    const frequency=field('Fréquence',node('select'));
+    for(const [value,label] of [['once','Une fois'],['daily','Quotidienne'],['weekly','Hebdomadaire'],['monthly','Mensuelle'],['quarterly','Trimestrielle'],['yearly','Annuelle']]){
+      frequency.add(new Option(label,value));
+    }
+    const startDate=field('Première date d’envoi',node('input'));
+    startDate.type='date';
+    startDate.required=true;
+    const time=field('Heure d’envoi (Paris)',node('input'));
+    time.type='time';
+    time.required=true;
+    time.value='08:00';
+    const audience=field('Destinataires',node('select'));
+    audience.add(new Option('Toute l’équipe','all'));
+    audience.add(new Option('Collaborateurs sélectionnés','users'));
+    const people=node('fieldset');
+    people.hidden=true;
+    people.append(node('legend','Collaborateurs actifs'));
+    const choices=node('div','','news-recipient-list');
+    const recipientFields=recipients.map(person=>{
+      const label=node('label'),checkbox=node('input');
+      checkbox.type='checkbox';
+      label.append(checkbox,node('span',person.name));
+      choices.append(label);
+      return {checkbox,person};
+    });
+    people.append(choices);
+    draftForm.append(people);
+    audience.onchange=()=>{people.hidden=audience.value!=='users';};
+    const message=field('Contenu du message',node('textarea'));
+    message.rows=6;
+    message.required=true;
+    const status=node('p','','status-line');
+    status.setAttribute('role','status');
+    const save=node('button','Télécharger le brouillon','btn primary');
+    save.type='submit';
+    draftForm.append(save,status);
+    draftForm.onsubmit=event=>{
+      event.preventDefault();
+      const selectedPeople=audience.value==='users'?recipientFields.filter(({checkbox})=>checkbox.checked).map(({person})=>({id:person.id,name:person.name})):[];
+      if(!draftName.value.trim()||!message.value.trim()||(audience.value==='users'&&!selectedPeople.length)){
+        status.textContent='Renseigne le nom, le contenu et au moins un destinataire.';
+        return;
+      }
+      const draft={
+        name:draftName.value.trim(),
+        enabled:false,
+        config:{frequency:frequency.value,startDate:startDate.value,time:time.value,timezone:'Europe/Paris',text:message.value.trim(),audience:{mode:audience.value,userIds:selectedPeople.map(person=>person.id),serviceIds:[]}},
+        recipients:selectedPeople
+      };
+      const download=node('a');
+      download.download='brouillon-envoi-portailplus.json';
+      download.href=URL.createObjectURL(new Blob([JSON.stringify(draft,null,2)],{type:'application/json'}));
+      download.click();
+      setTimeout(()=>URL.revokeObjectURL(download.href),1000);
+      status.textContent='Brouillon téléchargé.';
+    };
+    section.append(node('summary','Automatisation des envois'),node('p','Prépare un envoi et télécharge son brouillon pour le conserver.','field-note'),draftForm);
+    admin.append(node('summary','Administration'),section);
+    toolbar.append(admin);
+    container.prepend(toolbar);
+  }
   redraw();
 }
