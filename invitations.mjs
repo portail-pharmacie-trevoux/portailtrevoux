@@ -69,7 +69,18 @@ export function createInvitationMailer({getSetting,setSetting,secret,clientId,cl
   send:async({email,firstName,url})=>{
    const tokens=await authorization();let response;
    try{response=await fetchImpl('https://gmail.googleapis.com/gmail/v1/users/me/messages/send',{method:'POST',redirect:'error',headers:{Authorization:'Bearer '+tokens.access_token,'Content-Type':'application/json'},body:JSON.stringify(welcomeMessage({sender,email,firstName,url})),signal:AbortSignal.timeout(20000)});}catch{throw fail(502,'Gmail n’a pas confirmé l’envoi. Vérifiez les messages envoyés avant de réessayer.');}
-   if(!response.ok){if(response.status===401)throw fail(409,'Reconnectez la messagerie des invitations.');if(response.status===403)throw fail(409,'Autorisez l’envoi Gmail et activez l’API Gmail dans le projet Google du portail.');throw fail(502,'Gmail n’a pas accepté le message. Réessayez plus tard.');}
+   if(!response.ok){if(response.status===401)throw fail(409,'Reconnectez la messagerie des invitations.');if(response.status===403){
+    const body=await response.json().catch(()=>null);
+    const reasons=[
+     ...(Array.isArray(body?.error?.details)?body.error.details:[]),
+     ...(Array.isArray(body?.error?.errors)?body.error.errors:[])
+    ].map(entry=>entry?.reason);
+    if(reasons.some(reason=>['SERVICE_DISABLED','accessNotConfigured'].includes(reason)))throw fail(409,'Gmail API est désactivée dans le projet Google associé au client OAuth du portail.');
+    if(reasons.some(reason=>['ACCESS_TOKEN_SCOPE_INSUFFICIENT','insufficientPermissions'].includes(reason)))throw fail(409,'Gmail indique que l’autorisation d’envoi est insuffisante. Renouvelez l’autorisation Gmail en acceptant l’envoi des messages.');
+    if(reasons.includes('domainPolicy'))throw fail(409,'La politique Google du compte expéditeur interdit l’accès à Gmail depuis Portail+.');
+    if(reasons.some(reason=>['dailyLimitExceeded','rateLimitExceeded','userRateLimitExceeded','quotaExceeded','RATE_LIMIT_EXCEEDED'].includes(reason)))throw fail(409,'Gmail refuse temporairement l’envoi en raison d’une limite d’utilisation.');
+    throw fail(409,'Gmail a refusé l’envoi (403), sans motif reconnu par Portail+.');
+   }throw fail(502,'Gmail n’a pas accepté le message. Réessayez plus tard.');}
    const sent=await response.json();if(!sent.id)throw fail(502,'L’envoi du message n’a pas été confirmé.');return sent.id;
   }
  };
