@@ -647,48 +647,57 @@ body>header .account-actions .btn:focus-visible,body>header #portal-home:focus-v
 .portal-navigation>[hidden],.portal-legacy-back{display:none!important}
 @media print{.portal-navigation{display:none!important}}
 
-/* Shared administration appearance, based on the Collaborateurs dialog. */
+/* Shared administration colors and compact action bars. */
 :root{
   --admin-panel-background:#faf7ff;
   --admin-panel-border:#e2d9ef;
   --admin-panel-radius:18px;
   --admin-panel-heading:#563485;
 }
-.admin-menu[open],.people-administration-dialog{
+details.admin-menu[open],
+.people-administration-dialog,
+.employee-record-admin-actions{
   background:var(--admin-panel-background);
   border:1px solid var(--admin-panel-border);
   border-radius:var(--admin-panel-radius);
 }
 .people-administration-dialog>header h2{color:var(--admin-panel-heading)}
-.admin-menu>.action-row,.admin-menu>.module-review-admin-actions,.admin-menu>.schedule-admin-tools{
-  gap:12px;
-}
+details.employee-record-admin[open]{background:transparent;border:0}
 
-/* Keep the planning administration controls on one row. */
-.module-review:has(> .module-review-nav[aria-label="Planning à afficher"]) .module-review-admin[open]{
-  display:flex;
-  align-items:center;
-  gap:8px;
-  max-width:100%;
-  padding:6px 8px;
-}
-.module-review:has(> .module-review-nav[aria-label="Planning à afficher"]) .module-review-admin[open]::details-content{
-  display:contents;
-}
-.module-review:has(> .module-review-nav[aria-label="Planning à afficher"]) .module-review-admin[open]>summary{
-  flex:none;
-  margin:0;
-}
-.module-review:has(> .module-review-nav[aria-label="Planning à afficher"]) .module-review-admin-actions{
-  display:flex;
-  flex-wrap:nowrap;
-  align-items:center;
-  gap:8px;
-  margin:0;
-  min-width:0;
-  overflow-x:auto;
-}
-.module-review:has(> .module-review-nav[aria-label="Planning à afficher"]) .module-review-admin-actions>.btn{
-  flex:none;
-  white-space:nowrap;
+@supports selector(details::details-content){
+  details.admin-menu[open]:has(> :is(.action-row,.module-review-admin-actions,.schedule-admin-tools,.music-admin-actions)):not(.employee-record-admin){
+    display:flex;
+    flex-wrap:wrap;
+    align-items:center;
+    width:fit-content;
+    max-width:100%;
+    margin-left:auto;
+    padding:6px 8px;
+    gap:8px;
+  }
+  details.admin-menu[open]::details-content{display:contents}
+  details.admin-menu[open]:has(> :is(.action-row,.module-review-admin-actions,.schedule-admin-tools,.music-admin-actions))>summary{
+    flex:none;
+    margin:0;
+  }
+  .admin-menu> :is(.action-row,.module-review-admin-actions,.schedule-admin-tools,.music-admin-actions){
+    display:flex;
+    flex-wrap:wrap;
+    align-items:center;
+    width:auto;
+    min-width:0;
+    gap:8px;
+    margin:0;
+  }
+  .admin-menu> :is(.action-row,.module-review-admin-actions,.schedule-admin-tools,.music-admin-actions)>.btn:not(.danger,.youtube-music-button,.music-platform-button){
+    color:var(--ink);
+    background:#fff;
+    border:1px solid #c8d6dd;
+  }
+  .admin-menu> :is(.action-row,.module-review-admin-actions,.schedule-admin-tools,.music-admin-actions)>.btn:not(.danger,.youtube-music-button,.music-platform-button):hover:not(:disabled){
+    background:var(--admin-panel-background);
+    border-color:var(--admin-panel-heading);
+  }
+  .admin-menu[open]> :is(.status-line,.field-note){flex-basis:100%;margin:0}
+  .admin-menu>.status-line:empty{display:none}
 }
