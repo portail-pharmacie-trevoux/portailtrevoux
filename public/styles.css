@@ -465,8 +465,8 @@ body:has(#login:not(.hidden)) .login-card{margin:0;width:min(460px,100%);box-siz
 
 /* Repère partagé des menus d’administration : violet, en haut à droite. */
 .admin-menu.calendar-tools,.admin-menu.order-management,.admin-menu.schedule-admin-panel,.admin-menu.hr-settings{display:block;width:100%;min-width:0;margin:0 0 20px;padding:0;border:0;border-radius:12px;background:transparent;position:relative;grid-column:auto;grid-row:auto;text-align:left}
-.admin-menu>summary{display:list-item;list-style:none;box-sizing:border-box;width:max-content;max-width:100%;margin-left:auto;cursor:pointer;border:1px solid #593185;border-radius:10px;background:#6d429c;color:#fff;text-align:center;font-size:14px;font-weight:700;padding:11px 16px}
-.admin-menu>summary::-webkit-details-marker{display:none}.admin-menu>summary:before{content:'⚙ ';font-size:15px}.admin-menu>summary:after{content:' ▾'}.admin-menu[open]>summary:after{content:' ▴'}.admin-menu>summary:hover{background:#593185}.admin-menu>summary:focus-visible{outline:3px solid #34204b;outline-offset:3px}
+.admin-menu>summary,.admin-menu-trigger{display:block;list-style:none;box-sizing:border-box;width:max-content;max-width:100%;margin-left:auto;cursor:pointer;border:1px solid #593185;border-radius:10px;background:#6d429c;color:#fff;text-align:center;font-size:14px;font-weight:700;padding:11px 16px}
+.admin-menu>summary::-webkit-details-marker{display:none}.admin-menu>summary:before{content:'⚙ ';font-size:15px}.admin-menu>summary:after{content:' ▾'}.admin-menu[open]>summary:after{content:' ▴'}.admin-menu>summary:hover,.admin-menu-trigger:hover{background:#593185}.admin-menu>summary:focus-visible,.admin-menu-trigger:focus-visible{outline:3px solid #34204b;outline-offset:3px}
 .admin-menu[open]{padding:14px;border:1px solid #d5c5e9;background:#f8f4fc}.admin-menu[open]>summary{margin-bottom:14px}
 .admin-menu>.schedule-admin-tools{position:static;right:auto;top:auto;box-sizing:border-box;width:100%;padding:0;border:0;border-radius:0;background:transparent;box-shadow:none;max-height:none;overflow:visible}
 @media(max-width:560px){.admin-menu>summary{font-size:13px;padding:10px 13px}.admin-menu[open]{padding:11px}}
@@ -647,7 +647,8 @@ body>header .account-actions .btn:focus-visible,body>header #portal-home:focus-v
 .portal-navigation>[hidden],.portal-legacy-back{display:none!important}
 @media print{.portal-navigation{display:none!important}}
 
-/* Shared administration colors and compact action bars. */
+/* Administration: use details.admin-menu with a summary and .admin-menu-actions
+   for a new action bar, or .admin-menu-trigger for an administration dialog. */
 :root{
   --admin-panel-background:#faf7ff;
   --admin-panel-border:#e2d9ef;
@@ -665,7 +666,7 @@ details.admin-menu[open],
 details.employee-record-admin[open]{background:transparent;border:0}
 
 @supports selector(details::details-content){
-  details.admin-menu[open]:has(> :is(.action-row,.module-review-admin-actions,.schedule-admin-tools,.music-admin-actions)):not(.employee-record-admin){
+  details.admin-menu[open]:has(> :is(.admin-menu-actions,.action-row,.module-review-admin-actions,.schedule-admin-tools,.music-admin-actions)):not(.employee-record-admin){
     display:flex;
     flex-wrap:wrap;
     align-items:center;
@@ -675,12 +676,12 @@ details.employee-record-admin[open]{background:transparent;border:0}
     padding:6px 8px;
     gap:8px;
   }
-  details.admin-menu[open]::details-content{display:contents}
-  details.admin-menu[open]:has(> :is(.action-row,.module-review-admin-actions,.schedule-admin-tools,.music-admin-actions))>summary{
+  details.admin-menu[open]:has(> :is(.admin-menu-actions,.action-row,.module-review-admin-actions,.schedule-admin-tools,.music-admin-actions))::details-content{display:contents}
+  details.admin-menu[open]:has(> :is(.admin-menu-actions,.action-row,.module-review-admin-actions,.schedule-admin-tools,.music-admin-actions))>summary{
     flex:none;
     margin:0;
   }
-  .admin-menu> :is(.action-row,.module-review-admin-actions,.schedule-admin-tools,.music-admin-actions){
+  .admin-menu> :is(.admin-menu-actions,.action-row,.module-review-admin-actions,.schedule-admin-tools,.music-admin-actions){
     display:flex;
     flex-wrap:wrap;
     align-items:center;
@@ -689,15 +690,33 @@ details.employee-record-admin[open]{background:transparent;border:0}
     gap:8px;
     margin:0;
   }
-  .admin-menu> :is(.action-row,.module-review-admin-actions,.schedule-admin-tools,.music-admin-actions)>.btn:not(.danger,.youtube-music-button,.music-platform-button){
+  .admin-menu> :is(.admin-menu-actions,.action-row,.module-review-admin-actions,.schedule-admin-tools,.music-admin-actions)>.btn:not(.danger,.youtube-music-button,.music-platform-button){
     color:var(--ink);
     background:#fff;
     border:1px solid #c8d6dd;
   }
-  .admin-menu> :is(.action-row,.module-review-admin-actions,.schedule-admin-tools,.music-admin-actions)>.btn:not(.danger,.youtube-music-button,.music-platform-button):hover:not(:disabled){
+  .admin-menu> :is(.admin-menu-actions,.action-row,.module-review-admin-actions,.schedule-admin-tools,.music-admin-actions)>.btn:not(.danger,.youtube-music-button,.music-platform-button):hover:not(:disabled){
     background:var(--admin-panel-background);
     border-color:var(--admin-panel-heading);
   }
   .admin-menu[open]> :is(.status-line,.field-note){flex-basis:100%;margin:0}
   .admin-menu>.status-line:empty{display:none}
+}
+
+.people-workspace-admin-only .people-workspace-manage{
+  display:flex;
+  justify-content:flex-end;
+  padding:0;
+  background:transparent;
+  border:0;
+}
+.admin-menu-trigger::before{content:'⚙ '}
+.admin-menu .btn.primary:not(.danger,.youtube-music-button,.music-platform-button){
+  color:var(--ink);
+  background:#fff;
+  border:1px solid #c8d6dd;
+}
+.admin-menu .btn.primary:not(.danger,.youtube-music-button,.music-platform-button):hover:not(:disabled){
+  background:var(--admin-panel-background);
+  border-color:var(--admin-panel-heading);
 }
