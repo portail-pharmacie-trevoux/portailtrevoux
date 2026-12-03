@@ -115,6 +115,18 @@ export function renderBentoAgenda({container,data,api,moveDay,eventDays,normaliz
     checkbox.setAttribute('aria-label',label);
     checkbox.title=label;
     const watermark=element('span',themes.find(([,pattern])=>pattern.test(eventText(event)))?.[2]||'📅','week-agenda-watermark');
+    if(/\bl['’ʼ]\s*etage\b/.test(eventText(event))){
+      const svgNamespace='http://www.w3.org/2000/svg';
+      const stairs=document.createElementNS(svgNamespace,'svg');
+      stairs.setAttribute('viewBox','0 0 24 24');
+      stairs.setAttribute('width','1em');
+      stairs.setAttribute('height','1em');
+      const outline=document.createElementNS(svgNamespace,'path');
+      outline.setAttribute('d','M2 21v-5h6v-6h6V4h8v17Z');
+      outline.setAttribute('fill','currentColor');
+      stairs.append(outline);
+      watermark.replaceChildren(stairs);
+    }
     watermark.setAttribute('aria-hidden','true');
     row.append(checkbox,watermark,element('span',when,'week-agenda-time'),element('strong',event.title||'Événement'));
     if(event.remind){
