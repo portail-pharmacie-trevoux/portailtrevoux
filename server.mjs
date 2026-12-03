@@ -71,7 +71,7 @@ export function createApp(db,config) {
   });
   const jsonBody=express.json({limit:'16kb'});
   // Parse larger file uploads only after checking their session and edit rights.
-  app.use((req,res,next)=>req.method==='POST'&&(['/api/music/import','/api/merchandising/documents/import','/api/quality/tiers-payant/import','/api/quality/temperatures/import','/api/news','/api/training/documents/import','/api/procedures/import','/api/collaborateurs/scan','/api/collaborateurs/import-excel','/api/hr/documents/import','/api/quality/training/imports/analyze'].includes(req.path)||/^\/api\/merchandising\/promotions\/[1-9]\d*\/documents$/.test(req.path)||/^\/api\/quality\/services\/\d+\/icon$/.test(req.path)||/^\/api\/contacts\/\d+\/documents$/.test(req.path)||/^\/api\/laboratories\/\d+\/(logo|documents)$/.test(req.path)||/^\/api\/challenges\/\d+\/reports$/.test(req.path))?next():jsonBody(req,res,next));
+  app.use((req,res,next)=>req.method==='POST'&&(['/api/economic-indicators/preview','/api/music/import','/api/merchandising/documents/import','/api/quality/tiers-payant/import','/api/quality/temperatures/import','/api/news','/api/training/documents/import','/api/procedures/import','/api/collaborateurs/scan','/api/collaborateurs/import-excel','/api/hr/documents/import','/api/quality/training/imports/analyze'].includes(req.path)||/^\/api\/merchandising\/promotions\/[1-9]\d*\/documents$/.test(req.path)||/^\/api\/quality\/services\/\d+\/icon$/.test(req.path)||/^\/api\/contacts\/\d+\/documents$/.test(req.path)||/^\/api\/laboratories\/\d+\/(logo|documents)$/.test(req.path)||/^\/api\/challenges\/\d+\/reports$/.test(req.path))?next():jsonBody(req,res,next));
   app.use((req,res,next)=>{
     if(['POST','PUT','PATCH','DELETE'].includes(req.method) && !allowedOrigins.has(req.get('origin')))return next(fail(403,'Origine de la demande refusée.'));
     next();
@@ -111,7 +111,7 @@ export function createApp(db,config) {
   const orderMFA=registerOrderMFA({app,db,auth,ready,csrf,viewUniverse,fail,secret});
   app.use('/api/order-planning',auth,ready,viewUniverse("Outils d'aide aux commandes"),orderMFA.guard);
   registerOrderPlanning({app,db,auth,ready,csrf,viewUniverse,editUniverse,fail,secret});
-  if(config.menuOnly===true)registerEconomicIndicators({app,db,auth,ready,admin,csrf,fail,uploadParser:express.json({limit:'15mb'})});
+  if(config.menuOnly===true)registerEconomicIndicators({app,db,auth,ready,admin,csrf,fail,uploadParser:express.json({limit:'28mb'})});
   registerNews({app,db,auth,ready,csrf,viewUniverse,fail,purgeOnRead:config.purgeNewsOnRead!==false,automationFields:config.messageAutomationAdminEnabled===true,uploadParser:express.json({limit:'15mb'})});
    // Administrative CRUD only; scheduling and message delivery remain disabled.
    if(config.messageAutomationAdminEnabled===true)registerMessageAutomationAdmin({app,db,auth,ready,admin,csrf,fail});
@@ -375,7 +375,7 @@ export function createApp(db,config) {
   app.use((error,req,res,next)=>{
     if(error.code==='23505')return res.status(409).json({error:'Cette adresse e-mail est déjà utilisée.'});
     const status=error.status||500;
-    if(status===413)return res.status(413).json({error:req.path==='/api/music/import'?'Lot d’import trop volumineux : 64 Ko maximum.':req.path==='/api/procedures/import'?`Le fichier dépasse la limite de ${maxProcedureDocumentMiB} Mo.`:/^\/api\/laboratories\/[1-9]\d*\/logo$/.test(req.path)?'Le logo dépasse la limite de 2 Mo.':'Le fichier dépasse la limite de 10 Mo.'});
+    if(status===413)return res.status(413).json({error:req.path==='/api/economic-indicators/preview'?'Le PDF dépasse la limite de 20 Mo.':req.path==='/api/music/import'?'Lot d’import trop volumineux : 64 Ko maximum.':req.path==='/api/procedures/import'?`Le fichier dépasse la limite de ${maxProcedureDocumentMiB} Mo.`:/^\/api\/laboratories\/[1-9]\d*\/logo$/.test(req.path)?'Le logo dépasse la limite de 2 Mo.':'Le fichier dépasse la limite de 10 Mo.'});
     if(status>=500)console.error('Erreur du portail:',error.code||error.name); // Do not log tokens or request bodies.
     res.status(status).json({error:status===500?'Le service est momentanément indisponible.':error.message,...(error.code==='MFA_REQUIRED'?{code:'MFA_REQUIRED'}:{})});
   });

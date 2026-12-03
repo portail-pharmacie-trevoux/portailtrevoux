@@ -68,8 +68,8 @@ export function parseEconomicReport(text){
 }
 
 export async function readEconomicReport(fileData){
-  if(typeof fileData!=='string'||fileData.length>Math.ceil(10*1024*1024/3)*4||!/^[A-Za-z0-9+/]+={0,2}$/.test(fileData))throw Error('Choisissez un PDF de 10 Mo maximum.');
+  if(typeof fileData!=='string'||fileData.length>Math.ceil(20*1024*1024/3)*4||!/^[A-Za-z0-9+/]+={0,2}$/.test(fileData))throw Error('Choisissez un PDF de 20 Mo maximum.');
   const bytes=Buffer.from(fileData,'base64');
-  if(bytes.length>10*1024*1024||bytes.subarray(0,5).toString()!=='%PDF-')throw Error('Fichier PDF invalide.');
+  if(bytes.length>20*1024*1024||bytes.subarray(0,5).toString()!=='%PDF-')throw Error('Fichier PDF invalide.');
   return parseEconomicReport(await readTrainingPDF(bytes));
 }

@@ -104,7 +104,7 @@ export async function renderEconomicIndicators({container,api,isAdmin,isCurrent}
     form.onsubmit=async event=>{
       event.preventDefault();preview.replaceChildren();
       const pdf=file.files[0], selectedMonth=period.value;
-      if(!pdf||pdf.size>10*1024*1024){report.textContent='Choisissez un PDF de 10 Mo maximum.';return;}
+      if(!pdf||pdf.size>20*1024*1024){report.textContent='Choisissez un PDF de 20 Mo maximum.';return;}
       analyze.disabled=period.disabled=file.disabled=true;
       report.textContent='Lecture du récapitulatif…';
       try{
