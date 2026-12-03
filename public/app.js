@@ -1,3 +1,41 @@
+// Reuse the Collaborateurs modal for Administration disclosures.
+document.addEventListener('click', event => {
+  const summary=event.target.closest('details.admin-menu > summary');
+  if(!summary)return;
+  event.preventDefault();
+
+  const menu=summary.parentElement;
+  const trigger=document.createElement('button');
+  trigger.type='button';
+  trigger.className='btn admin-menu-trigger';
+  trigger.textContent='Administration';
+  trigger.setAttribute('aria-haspopup','dialog');
+
+  const dialog=document.createElement('dialog');
+  dialog.className='people-administration-dialog universe-administration-dialog';
+  dialog.setAttribute('aria-label','Administration');
+  const header=document.createElement('header');
+  const heading=document.createElement('h2');
+  heading.textContent='Administration';
+  const close=document.createElement('button');
+  close.type='button';
+  close.className='btn';
+  close.textContent='Fermer';
+  close.onclick=()=>dialog.close();
+  header.append(heading,close);
+
+  menu.before(trigger,dialog);
+  summary.hidden=true;
+  menu.open=true;
+  dialog.append(header,menu);
+  trigger.onclick=()=>dialog.showModal();
+  dialog.addEventListener('close',()=>trigger.focus());
+  menu.addEventListener('click',()=>{
+    if(dialog.open&&dialog.closest('[hidden]'))dialog.close();
+  });
+  dialog.showModal();
+});
+
 function mealIcon(cls=''){const icon=document.createElement('span');icon.className='meal-plate-icon '+cls;icon.setAttribute('aria-hidden','true');icon.innerHTML='<svg viewBox="0 0 32 32" width="22" height="22" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><circle cx="16" cy="16" r="14" fill="#fff" stroke="#84949e" stroke-width="1.5"/><circle cx="16" cy="16" r="10.5" fill="#f5f7f8" stroke="#d6dfe3"/><path d="M9 19 C8 9 24 9 23 19" fill="none" stroke="#873d20" stroke-width="7" stroke-linecap="round"/><path d="M9 19 C8 9 24 9 23 19" fill="none" stroke="#cb7339" stroke-width="5" stroke-linecap="round"/><path d="M11 12l2 3m3-5v3m5-1l-2 3" fill="none" stroke="#8b421f" stroke-width="1.4" stroke-linecap="round"/></svg>';return icon;}
 let calendarDay='',calendarQuery='',merchandisingReminderMonth=null;
 function parisDay(value=new Date()){
