@@ -34,6 +34,16 @@ export async function renderEconomicIndicators({container,api,isAdmin,isCurrent}
     const reference=offset(current.month,Number(comparison.value));
     const previous=rows.find(row=>row.month===reference);
     if(!previous)output.append(element('p','Récapitulatif de '+monthName(reference)+' indisponible.'));
+    for(const report of [current,previous].filter(Boolean)){
+      if(!report.period)continue;
+      const lastDay=new Date(offset(report.month,1)+'-01T00:00:00Z');
+      lastDay.setUTCDate(0);
+      if(report.period.from.slice(-2)!=='01'||Number(report.period.to.slice(-2))!==lastDay.getUTCDate()){
+        const dateFormat=new Intl.DateTimeFormat('fr-FR',{timeZone:'UTC'});
+        output.append(element('p',monthName(report.month)+' : récapitulatif partiel du '+dateFormat.format(new Date(report.period.from))+' au '+dateFormat.format(new Date(report.period.to))+'.'));
+      }
+      if(report.includesOpenDays)output.append(element('p',monthName(report.month)+' : journées non clôturées incluses selon le récapitulatif.'));
+    }
     const table=element('table');
     const header=table.createTHead().insertRow();
     for(const label of ['Chiffre d’affaires HT',monthName(current.month),monthName(reference),'Écart','Variation']){
@@ -125,7 +135,7 @@ export async function renderEconomicIndicators({container,api,isAdmin,isCurrent}
           if(replace&&!confirm('Remplacer les chiffres publiés pour '+monthName(selectedMonth)+' ?'))return;
           publish.disabled=true;
           try{
-            await api('/api/economic-indicators','PUT',{month:selectedMonth,rates:result.rates,replace});
+            await api('/api/economic-indicators','PUT',{month:selectedMonth,rates:result.rates,period:result.period,includesOpenDays:result.includesOpenDays,replace});
             if(!isCurrent())return;
             await load(selectedMonth);
             dialog.close();form.reset();preview.replaceChildren();
