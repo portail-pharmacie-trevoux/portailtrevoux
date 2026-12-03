@@ -4,16 +4,16 @@ const frequencies={once:'Une seule fois',daily:'Tous les jours',weekly:'Toutes l
 const defaultLabels={rh:'Référent RH',temperature:'Référent chaîne du froid',tierspayant:'Référent tiers payant','merch-validation':'Référent merchandising','merch-free':'Toute l’équipe',orders:'Référent commandes programmées',annual:'Chaque référent, un message par service',training:'Pharmaciens et préparateurs sans formation validée',challenges:'Participants aux challenges du mois',custom:'Toute l’équipe'};
 const notes={orders:'Le bilan des 7 jours à venir reste calculé automatiquement, avec les numéros de ligne et les alertes. Le courriel complémentaire reste limité aux référents commandes.',challenges:'Chaque destinataire reçoit uniquement ses challenges du mois, regroupés en un message.',training:'Seuls les pharmaciens et préparateurs sans formation validée pour le trimestre reçoivent ce rappel, parmi les destinataires choisis.',annual:'Un message distinct est envoyé pour chaque service rattaché au référent choisi.', 'merch-free':'L’envoi a lieu uniquement si des zones restent libres pour le mois suivant. Les zones remplies mais non validées sont occupées.'};
 const wallLabel=value=>value?value.slice(0,10).split('-').reverse().join('/')+' à '+value.slice(11,16):'—';
-export async function renderNewsAutomations({container,api,isCurrent=()=>true}){
+export async function renderNewsAutomations({container,api,isCurrent=()=>true,readOnly=false}){
  let data=await api('/api/news/automations');if(!isCurrent())return;
  const status=el('p','','status-line'),editor=el('section'),list=el('div','','news-automation-list');status.setAttribute('role','status');
- container.replaceChildren(el('h3','Envois automatisés'),el('p','Les réglages s’appliquent aux prochaines échéances, en heure de Paris. Un contrôle a lieu toutes les 15 minutes. Modifier une programmation ne renvoie pas les anciens messages.','field-note'),button('Ajouter une programmation',()=>edit(null),'btn primary'),status,editor,list);
+ container.replaceChildren(el('h3','Envois automatisés'),...(readOnly?[]:[el('p','Les réglages s’appliquent aux prochaines échéances, en heure de Paris. Un contrôle a lieu toutes les 15 minutes. Modifier une programmation ne renvoie pas les anciens messages.','field-note'),button('Ajouter une programmation',()=>edit(null),'btn primary')]),status,editor,list);
  const targetLabel=job=>{const a=job.config.audience;if(a.mode==='default')return defaultLabels[job.kind];if(a.mode==='all')return 'Toute l’équipe';return a.mode==='users'?a.userIds.map(id=>data.people.find(p=>p.id===id)?.name||'Collaborateur inactif').join(', '):a.serviceIds.map(id=>data.services.find(s=>s.id===id)?.service||'Service indisponible').join(', ');};
  function draw(){
   list.replaceChildren();for(const job of data.jobs){const row=el('article','','news-automation-row'),info=el('div'),actions=el('div');
    info.append(el('h4',job.name),el('p',(job.enabled?'● Actif':'○ Suspendu')+' · '+frequencies[job.config.frequency]+' · '+job.config.time+' · '+(job.config.monthEnd?'dernier jour du mois':'à partir du '+job.config.startDate.split('-').reverse().join('/'))),el('p','Destinataires : '+targetLabel(job)),el('p','Prochain envoi : '+wallLabel(job.next),'field-note'));
    const last=data.history.find(r=>r.automation_id===job.id);if(last)info.append(el('p','Dernière échéance : '+String(last.occurrence).slice(0,10).split('-').reverse().join('/')+' · '+({sent:'Envoyé à '+last.recipient_count+' destinataire(s)',skipped:'Aucun destinataire ou aucune action à rappeler',failed:last.error||'Échec de l’envoi'}[last.status]),last.status==='failed'?'error':'field-note'));
-   actions.append(button('Modifier',()=>edit(job)));row.append(info,actions);list.append(row);
+   if(!readOnly)actions.append(button('Modifier',()=>edit(job)));row.append(info,actions);list.append(row);
   }
  }
  async function reload(){data=await api('/api/news/automations');if(isCurrent())draw();}
