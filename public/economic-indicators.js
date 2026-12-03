@@ -108,6 +108,16 @@ export async function renderEconomicIndicators({container,api,isAdmin,isCurrent}
         if(!isCurrent())return;
         report.textContent='Vérifiez les montants extraits avant publication.';
         const amounts=element('ul');
+        if(result.period){
+          const {from,to}=result.period;
+          if(from.slice(0,7)!==selectedMonth||to.slice(0,7)!==selectedMonth)throw Error('La période du PDF ne correspond pas au mois sélectionné.');
+          const lastDay=new Date(offset(selectedMonth,1)+'-01T00:00:00Z');
+          lastDay.setUTCDate(0);
+          const formatDate=new Intl.DateTimeFormat('fr-FR',{timeZone:'UTC'});
+          amounts.append(element('li','Période du PDF : '+formatDate.format(new Date(from))+' au '+formatDate.format(new Date(to))));
+          if(from.slice(-2)!=='01'||Number(to.slice(-2))!==lastDay.getUTCDate())amounts.append(element('li','Ce récapitulatif ne couvre pas le mois entier.'));
+        }
+        if(result.includesOpenDays)amounts.append(element('li','Le PDF indique que des journées non clôturées sont incluses.'));
         amounts.append(element('li','Total HT : '+format.format(total(result)/100)));
         for(const row of result.rates)amounts.append(element('li','TVA '+row.rate/100+' % : '+format.format(row.cents/100)));
         const publish=button('Publier le mois',async()=>{
