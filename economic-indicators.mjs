@@ -1,6 +1,8 @@
 import {readEconomicReport} from './economic-report-pdf.mjs';
 
 const prefix='economic_turnover:';
+const annualKey='economic_turnover_reference:2025';
+const referenceRates=[0,210,550,1000,2000];
 const validMonth=value=>typeof value==='string'&&/^20\d{2}-(0[1-9]|1[0-2])$/.test(value);
 
 export function registerEconomicIndicators({app,db,auth,ready,admin,csrf,fail,uploadParser}){
@@ -9,6 +11,10 @@ export function registerEconomicIndicators({app,db,auth,ready,admin,csrf,fail,up
     return next(fail(403,'Accès aux indicateurs économiques non autorisé.'));
   };
   app.get('/api/economic-indicators',auth,ready,readAccess,async(req,res)=>{
+    if(req.query.reference==='2025'){
+      const {rows}=await db.query('SELECT value FROM settings WHERE key=$1',[annualKey]);
+      return res.set('Cache-Control','private, no-store').json(rows[0]?JSON.parse(rows[0].value):null);
+    }
     const {rows}=await db.query('SELECT substring(key FROM $2::int) AS month,value FROM settings WHERE left(key,$2::int-1)=$1 ORDER BY key DESC',[prefix,prefix.length+1]);
     res.set('Cache-Control','private, no-store').json(rows.map(({month,value})=>({month,...JSON.parse(value)})));
   });
@@ -24,7 +30,15 @@ export function registerEconomicIndicators({app,db,auth,ready,admin,csrf,fail,up
     res.set('Cache-Control','private, no-store').json(report);
   });
   app.put('/api/economic-indicators',auth,ready,admin,csrf,async(req,res)=>{
-    const {month,rates,replace,period,includesOpenDays}=req.body||{};
+    const {month,rates,replace,period,includesOpenDays,referenceYear}=req.body||{};
+    if(referenceYear===2025){
+      if(!Array.isArray(rates)||rates.length!==referenceRates.length||
+        rates.some(row=>!row||!referenceRates.includes(row.rate)||!Number.isSafeInteger(row.cents)||row.cents<0||row.cents>100000000000)||
+        new Set(rates.map(row=>row.rate)).size!==referenceRates.length)throw fail(400,'Référence annuelle invalide.');
+      const reference={rates:rates.map(({rate,cents})=>({rate,cents}))};
+      await db.query('INSERT INTO settings(key,value) VALUES($1,$2) ON CONFLICT(key) DO UPDATE SET value=EXCLUDED.value',[annualKey,JSON.stringify(reference)]);
+      return res.set('Cache-Control','private, no-store').json(reference);
+    }
     if(!validMonth(month)||!Array.isArray(rates)||!rates.length||rates.length>50||
       rates.some(row=>!row||!Number.isInteger(row.rate)||row.rate<0||row.rate>10000||!Number.isSafeInteger(row.cents)||Math.abs(row.cents)>100000000000)||
       new Set(rates.map(row=>row.rate)).size!==rates.length)throw fail(400,'Récapitulatif mensuel invalide.');
