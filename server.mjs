@@ -146,7 +146,7 @@ export function createApp(db,config) {
   const callback=origin+'/auth/google/callback';
   const mailSender=config.mailEmail||'pharmacie.trevoux@gmail.com';
   const mailer=config.invitationMailer||createInvitationMailer({getSetting,setSetting,secret,clientId:config.googleId,clientSecret:config.googleSecret,sender:mailSender,fail,fetchImpl:config.mailFetch});
-  registerLaboratories({app,db,auth,ready,csrf,viewUniverse,fail,publish,mailer});
+  registerLaboratories({app,db,auth,ready,csrf,viewUniverse,fail,publish,mailer,adminWrites:config.menuOnly===true});
   registerChallenges({app,db,auth,ready,csrf,viewUniverse,editUniverse,fail,secret,allowDelete:config.scalingoChallengeDeletion===true,apiKey:config.openaiKey,model:config.employeeScanModel,mailer,fetchImpl:config.employeeScanFetch});
   const cookieOptions={httpOnly:true,secure,sameSite:'lax',path:'/',maxAge:8*60*60*1000};
   async function newSession(user,res){

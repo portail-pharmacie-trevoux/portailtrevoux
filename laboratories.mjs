@@ -17,8 +17,8 @@ export function validateLaboratory(body,fail){
  return {name:body.name.trim(),orderMode:body.orderMode,responsibleId,details};
 }
 export function conditionsWithHistory(details,previous={}){const history={...(previous.conditionsHistory||{})};if(previous.conditions||previous.franco){const key=previous.conditionsYear?String(previous.conditionsYear):'non-datees';history[key]={...history[key],year:previous.conditionsYear||null,conditions:previous.conditions||'',franco:previous.franco||''};}if(details.conditions||details.franco){const key=details.conditionsYear?String(details.conditionsYear):'non-datees';history[key]={...history[key],year:details.conditionsYear,conditions:details.conditions,franco:details.franco};}return {...details,conditionsHistory:history};}
-export function registerLaboratories({app,db,auth,ready,csrf,viewUniverse,fail,publish,mailer}){
- const access=viewUniverse('Laboratoires'),guard=[auth,ready,access,csrf];
+export function registerLaboratories({app,db,auth,ready,csrf,viewUniverse,fail,publish,mailer,adminWrites=false}){
+ const access=viewUniverse('Laboratoires'),guard=[auth,ready,access,csrf,(req,res,next)=>adminWrites&&req.auth.role!=='admin'?next(fail(403,'Modification réservée aux administrateurs.')):next()];
  const rowSQL='SELECT l.id,l.name,l.order_mode,l.responsible_id,l.details,l.revision,l.logo_version,u.name AS responsible_name FROM laboratories l LEFT JOIN users u ON u.id=l.responsible_id';
  const clean=r=>({id:r.id,name:r.name,orderMode:r.order_mode,responsibleId:r.responsible_id,responsibleName:r.responsible_name,revision:r.revision,logoVersion:r.logo_version||0,...r.details});
  app.get('/api/laboratories',auth,ready,access,async(req,res)=>res.json((await db.query(rowSQL+' ORDER BY lower(l.name),l.id')).rows.map(clean)));
