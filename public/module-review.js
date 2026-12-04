@@ -198,6 +198,50 @@ export function renderModuleReview(container, universe, scheduleContext) {
     admin.append(element('summary', 'Administration'));
     const actions = element('div', '', 'module-review-admin-actions');
     for (const label of administration[universe][name]) {
+      if(universe==='Emplois du temps'&&label==='Congés et absences'){
+        const submenu=element('details');
+        submenu.append(element('summary','Congés et absences'));
+        const review=()=>panels.find(entry=>entry.name==='Congés et absences');
+        const manage=element('button','Gestion et validation','btn');
+        manage.type='button';
+        manage.onclick=()=>{submenu.closest('dialog')?.close();select(review());};
+        const create=element('button','Créer une demande de congé pour un collaborateur','btn');
+        create.type='button';
+        const feedback=element('p','','status-line');
+        feedback.setAttribute('role','status');
+        create.onclick=async()=>{
+          if(scheduleContext?.user.role!=='admin')return;
+          create.disabled=true;
+          feedback.textContent='';
+          try{
+            const [{openLeaveRequests},directory]=await Promise.all([
+              import('/schedule-tools.js?v=20261204-delegated-leave'),scheduleContext.api('/api/users')
+            ]);
+            if(!create.isConnected)return;
+            const collaborators=directory.filter(person=>person.active&&person.id!==scheduleContext.user.id)
+              .map(person=>({id:person.id,name:person.name||[person.firstName,person.lastName].filter(Boolean).join(' ')}))
+              .sort((a,b)=>a.name.localeCompare(b.name,'fr'));
+            if(!collaborators.length){feedback.textContent='Aucun autre collaborateur actif.';return;}
+            submenu.closest('dialog')?.close();
+            await openLeaveRequests({api:scheduleContext.api,user:scheduleContext.user,collaborators,dialogFactory:title=>{
+              const dialog=element('dialog','','schedule-dialog');
+              dialog.setAttribute('aria-label',title);
+              dialog.append(element('h2',title));
+              document.body.append(dialog);
+              dialog.addEventListener('close',()=>dialog.remove(),{once:true});
+              return dialog;
+            },onChanged:day=>{
+              const entry=review();
+              entry.panel.dataset.leaveRequestDay=day;
+              select(entry);
+              entry.panel.dispatchEvent(new Event('leave-request-created'));
+            }});
+          }catch(error){feedback.textContent=error.message;}finally{create.disabled=false;}
+        };
+        submenu.append(manage,create,feedback);
+        actions.append(submenu);
+        continue;
+      }
       const control = element('button', label, 'btn');
       control.type = 'button';
       if (Object.hasOwn(sections, label)) {
@@ -225,7 +269,7 @@ export function renderModuleReview(container, universe, scheduleContext) {
     for(const [entry,field] of periodFields)field.hidden=entry!==active;
     if(universe==='Emplois du temps'&&active.name==='Congés et absences'&&!leaveMounted){
       leaveMounted=true;
-      void import('/leave-review-bento.js').then(module=>module.mountLeaveReview(active.panel)).catch(()=>{
+      void import('/leave-review-bento.js?v=20261204-delegated-leave').then(module=>module.mountLeaveReview(active.panel)).catch(()=>{
         leaveMounted=false;active.panel.append(element('p','Les demandes sont momentanément indisponibles.','status-line'));
       });
     }
