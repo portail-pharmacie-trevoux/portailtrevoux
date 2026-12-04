@@ -589,7 +589,7 @@ let scheduleWeek='',scheduleScope='',scheduleData=null,scheduleRequest=0,schedul
 const scheduleLabels={travail:'💼 Travail',formation:'📚 Formation',ecole_cfa:'🎓 École CFA',reunion:'🗣️ Réunion',conge:'🏝️ Congés',maladie:'🩺 Arrêt maladie',recuperation:'🔄 Récupération',absence_injustifiee:'⚠️ Absence injustifiée',absence:'⏸️ Absence',repos:'🛌 Repos',mixte:'🧩 Journée mixte'};
 function mondayOf(day){const date=new Date(day+'T12:00:00Z');return moveDay(day,-((date.getUTCDay()+6)%7));}
 function formatHours(minutes){return Math.floor(minutes/60)+' h'+(minutes%60?' '+String(minutes%60).padStart(2,'0'):'');}
-function scheduleWeekNumber(day){const d=new Date(day+'T12:00:00Z');d.setUTCDate(d.getUTCDate()+4-(d.getUTCDay()||7));return Math.ceil(((d-Date.UTC(d.getUTCFullYear(),0,1))/86400000+1)/7);}
+function scheduleWeekNumber(day){const d=new Date(day+'T00:00:00Z');d.setUTCDate(d.getUTCDate()+4-(d.getUTCDay()||7));return Math.ceil(((d-Date.UTC(d.getUTCFullYear(),0,1))/86400000+1)/7);}
 function scheduleMinutes(entry){return (entry?.slots||[]).reduce((sum,[a,b],i)=>{if(!['travail','formation','ecole_cfa','reunion'].includes(entry.slotKinds?.[i]||entry.kind))return sum;const parse=t=>{const [h,m]=t.split(':').map(Number);return h*60+m;};return sum+parse(b)-parse(a);},0);}
 
 function scheduleDate(day,options={day:'numeric',month:'long'}){return new Date(day+'T12:00:00Z').toLocaleDateString('fr-FR',{timeZone:'Europe/Paris',...options});}
@@ -736,5 +736,6 @@ function renderHomeAgenda(data){
   }
   block.setAttribute('aria-label','Agenda du jour et rappels personnels : '+events.map(label).join('; '));tile.append(block);
 }
+
 
 
