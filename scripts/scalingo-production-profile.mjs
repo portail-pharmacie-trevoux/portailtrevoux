@@ -131,7 +131,7 @@ export async function createScalingoProductionApp(db,env,adapters={}){
    const economicIndicators=['GET /api/economic-indicators','HEAD /api/economic-indicators','PUT /api/economic-indicators','POST /api/economic-indicators/preview'].includes(request);
    const laboratoryRead=['GET','HEAD'].includes(req.method)&&/^\/api\/laboratories(?:\/(?:responsibles|[1-9]\d*\/(?:logo|documents(?:\/[1-9]\d*\/file)?)))?$/.test(path);
    const laboratoryWrite=['POST /api/laboratories','POST /api/laboratories/import'].includes(request)||
-    (req.method==='PUT'&&/^\/api\/laboratories\/[1-9]\d*$/.test(path))||
+    (['PUT','DELETE'].includes(req.method)&&/^\/api\/laboratories\/[1-9]\d*$/.test(path))||
     (['POST','DELETE'].includes(req.method)&&/^\/api\/laboratories\/[1-9]\d*\/logo$/.test(path));
    if(!laboratoryRead&&!laboratoryWrite&&!economicIndicators&&!newsRead&&!newsWrite&&!invitationRoute&&!invitationMailRoute&&!sessionRoute&&!pageOrAsset&&!calendarConnection&&!personalAgenda&&!merchandisingReview&&!freshDirectoryRoute(req))return res.status(503).json({error:'Seul le menu principal est disponible pour le moment.'});
   }

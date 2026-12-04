@@ -189,7 +189,7 @@ try{
    if(req.method==='PUT'&&/^\/api\/schedule\/\d{4}-\d{2}-\d{2}\/day$/.test(req.path))return next();
    if(req.method==='POST'&&/^\/api\/schedule\/\d{4}-\d{2}-\d{2}\/clear-day$/.test(req.path))return next();
    // Phase 2 laboratory edit: exact record endpoint only; app auth, CSRF and revision checks apply.
-   if(req.method==='PUT'&&/^\/api\/laboratories\/\d+$/.test(req.path))return next();
+   if(['PUT','DELETE'].includes(req.method)&&/^\/api\/laboratories\/\d+$/.test(req.path))return next();
    // Laboratory creation; attachment and email routes are delegated above.
    if(req.method==='POST'&&req.path==='/api/laboratories')return next();
    // Phase 2 Communication: plain-text demo messages and recipient read/archive only.

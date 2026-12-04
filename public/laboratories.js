@@ -70,8 +70,26 @@ export async function renderLaboratories({container,api,enableImport=false,isCur
   };
   dialog.showModal();
  }
+ async function removeLaboratory(l,control,feedback){
+  if(!window.confirm('Supprimer définitivement la fiche « '+l.name+' » et ses documents joints ?'))return;
+  control.disabled=true;
+  feedback.textContent='';
+  try{
+   await api('/api/laboratories/'+l.id,'DELETE',{revision:l.revision});
+   if(!isCurrent()||!control.isConnected)return;
+   labs=labs.filter(item=>item.id!==l.id);
+   status.textContent='Fiche supprimée.';
+   directory();
+  }catch(error){if(isCurrent())feedback.textContent=error.message;}
+  finally{control.disabled=false;}
+ }
  function detail(l){
   if(!isCurrent())return;const top=node('div','','lab-toolbar');top.append(button('Retour au répertoire',directory),button('Modifier la fiche',()=>edit(l),'btn primary'));
+  const feedback=node('p','','status-line');feedback.setAttribute('role','status');
+  if(enableImport){
+   const remove=button('Supprimer la fiche',()=>void removeLaboratory(l,remove,feedback),'btn danger');
+   top.append(remove);
+  }
   const sheet=node('article','','lab-sheet');if(l.logoVersion)sheet.append(logo(l));sheet.append(node('h3',l.name),node('p','Commande : '+(l.orderMode==='pharmacie'?'Pharmacie':'Groupement')));if(l.orderMode==='pharmacie')sheet.append(node('p','Responsable : '+(l.responsibleName||l.importedResponsibleName||'À désigner')));
   const periods=laboratoryConditions(l,now()),current=periods.current;
   sheet.append(node('p',current?'Conditions commerciales en vigueur du 01/01/'+current.year+' au 31/12/'+current.year:'Aucune condition commerciale en vigueur','field-note lab-conditions-status'));
@@ -89,7 +107,7 @@ export async function renderLaboratories({container,api,enableImport=false,isCur
     svg.append(path);action.append(svg);heading.append(action);
    }sheet.append(block);
   });
-  const documents=node('section','','lab-documents');container.replaceChildren(top,sheet,documents);void documentSection(l,documents);
+  const documents=node('section','','lab-documents');container.replaceChildren(top,feedback,sheet,documents);void documentSection(l,documents);
  }
  function composeEmail(l,contact='commercial'){
   const isLab=contact==='laboratory',email=isLab?l.labEmail:l.commercialEmail;

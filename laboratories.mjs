@@ -99,5 +99,19 @@ export function registerLaboratories({app,db,auth,ready,csrf,viewUniverse,fail,p
   res.status(201).json({added,skipped});
  });
  app.post('/api/laboratories',...guard,async(req,res)=>{const d=await validate(req.body);const row=(await db.query('INSERT INTO laboratories(name,order_mode,responsible_id,details,updated_by) VALUES($1,$2,$3,$4::jsonb,$5) RETURNING *',[d.name,d.orderMode,d.responsibleId,JSON.stringify(conditionsWithHistory(d.details)),req.auth.id])).rows[0];await publish('Laboratoires','Laboratoire ajouté : '+d.name);res.status(201).json(clean(row));});
+ app.delete('/api/laboratories/:id',...guard,async(req,res)=>{
+  if(req.auth.role!=='admin')throw fail(403,'Suppression réservée aux administrateurs.');
+  const id=Number(req.params.id),revision=req.body?.revision;
+  if(!/^[1-9]\d*$/.test(req.params.id)||!Number.isSafeInteger(id)||!Number.isSafeInteger(revision))throw fail(400,'Actualisez la fiche avant de la supprimer.');
+  let deleted;
+  try{
+   deleted=(await db.query('DELETE FROM laboratories WHERE id=$1 AND revision=$2 RETURNING id',[id,revision])).rows[0];
+  }catch(error){
+   if(error.code==='23503')throw fail(409,'Ce laboratoire est utilisé par une autre fiche et ne peut pas être supprimé.');
+   throw error;
+  }
+  if(!deleted)throw fail(409,'La fiche a été modifiée ou supprimée. Actualisez le répertoire.');
+  res.json({ok:true});
+ });
  app.put('/api/laboratories/:id',...guard,async(req,res)=>{const id=Number(req.params.id);if(!Number.isSafeInteger(id)||id<1)throw fail(400,'Laboratoire invalide.');const d=await validate(req.body);if(!Number.isSafeInteger(req.body.revision))throw fail(400,'Actualisez la fiche avant de la modifier.');const previous=(await db.query('SELECT id,details,revision FROM laboratories WHERE id=$1',[id])).rows[0];if(!previous||previous.revision!==req.body.revision)throw fail(409,'Cette fiche a changé. Rechargez-la.');const row=(await db.query('UPDATE laboratories SET name=$2,order_mode=$3,responsible_id=$4,details=$5::jsonb,updated_by=$6,updated_at=now(),revision=revision+1 WHERE id=$1 AND revision=$7 RETURNING *',[id,d.name,d.orderMode,d.responsibleId,JSON.stringify(conditionsWithHistory(d.details,previous.details)),req.auth.id,req.body.revision])).rows[0];if(!row)throw fail(409,'Cette fiche a changé. Revenez au répertoire et ouvrez sa version actuelle.');res.json(clean(row));});
 }
