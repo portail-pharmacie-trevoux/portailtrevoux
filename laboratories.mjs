@@ -21,10 +21,10 @@ export function registerLaboratories({app,db,auth,ready,csrf,viewUniverse,fail,p
  const access=viewUniverse('Laboratoires'),guard=[auth,ready,access,csrf,(req,res,next)=>adminWrites&&req.auth.role!=='admin'?next(fail(403,'Modification réservée aux administrateurs.')):next()];
  const rowSQL='SELECT l.id,l.name,l.order_mode,l.responsible_id,l.details,l.revision,l.logo_version,u.name AS responsible_name FROM laboratories l LEFT JOIN users u ON u.id=l.responsible_id';
  const clean=r=>({id:r.id,name:r.name,orderMode:r.order_mode,responsibleId:r.responsible_id,responsibleName:r.responsible_name,revision:r.revision,logoVersion:r.logo_version||0,...r.details});
- app.get('/api/laboratories',auth,ready,access,async(req,res)=>res.json((await db.query(rowSQL+' ORDER BY lower(l.name),l.id')).rows.map(clean)));
+ app.get('/api/laboratories',auth,ready,access,async(req,res)=>res.json((await db.query(rowSQL+" WHERE NOT (l.details ? 'directoryRemovedAt') ORDER BY lower(l.name),l.id")).rows.map(clean)));
  app.get('/api/laboratories/export.xlsx',auth,ready,access,async(req,res)=>{
   if(req.auth.role!=='admin')throw fail(403,'Export réservé aux administrateurs.');
-  const rows=(await db.query("SELECT l.id,l.name,l.order_mode,l.responsible_id,l.details,u.name AS responsible_name,COALESCE((SELECT json_agg(json_build_object('title',d.title,'file_name',d.file_name) ORDER BY d.created_at DESC,d.id DESC) FROM laboratory_documents d WHERE d.laboratory_id=l.id),'[]'::json) AS documents FROM laboratories l LEFT JOIN users u ON u.id=l.responsible_id ORDER BY lower(l.name),l.id")).rows;
+  const rows=(await db.query("SELECT l.id,l.name,l.order_mode,l.responsible_id,l.details,u.name AS responsible_name,COALESCE((SELECT json_agg(json_build_object('title',d.title,'file_name',d.file_name) ORDER BY d.created_at DESC,d.id DESC) FROM laboratory_documents d WHERE d.laboratory_id=l.id),'[]'::json) AS documents FROM laboratories l LEFT JOIN users u ON u.id=l.responsible_id WHERE NOT (l.details ? 'directoryRemovedAt') ORDER BY lower(l.name),l.id")).rows;
   res.set('Cache-Control','no-store').type('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet').attachment('PortailPlus-laboratoires-'+new Date().toISOString().slice(0,10)+'.xlsx').send(exportLaboratories(rows));
  });
  app.get('/api/laboratories/responsibles',auth,ready,access,async(req,res)=>res.json((await db.query('SELECT id,name FROM users WHERE active=TRUE ORDER BY last_name,first_name,id')).rows));
@@ -103,15 +103,19 @@ export function registerLaboratories({app,db,auth,ready,csrf,viewUniverse,fail,p
   if(req.auth.role!=='admin')throw fail(403,'Suppression réservée aux administrateurs.');
   const id=Number(req.params.id),revision=req.body?.revision;
   if(!/^[1-9]\d*$/.test(req.params.id)||!Number.isSafeInteger(id)||!Number.isSafeInteger(revision))throw fail(400,'Actualisez la fiche avant de la supprimer.');
-  let deleted;
+  let removed,archived=false;
   try{
-   deleted=(await db.query('DELETE FROM laboratories WHERE id=$1 AND revision=$2 RETURNING id',[id,revision])).rows[0];
+   removed=(await db.query("DELETE FROM laboratories WHERE id=$1 AND revision=$2 AND NOT (details ? 'directoryRemovedAt') RETURNING id",[id,revision])).rows[0];
   }catch(error){
-   if(error.code==='23503')throw fail(409,'Ce laboratoire est utilisé par une autre fiche et ne peut pas être supprimé.');
-   throw error;
+   if(error.code!=='23503')throw error;
+   removed=(await db.query(
+    "UPDATE laboratories SET details=jsonb_set(details,'{directoryRemovedAt}',to_jsonb(now())), revision=revision+1, updated_at=now(), updated_by=$3 WHERE id=$1 AND revision=$2 AND NOT (details ? 'directoryRemovedAt') RETURNING id",
+    [id,revision,req.auth.id]
+   )).rows[0];
+   archived=Boolean(removed);
   }
-  if(!deleted)throw fail(409,'La fiche a été modifiée ou supprimée. Actualisez le répertoire.');
-  res.json({ok:true});
+  if(!removed)throw fail(409,'La fiche a été modifiée ou retirée. Actualisez le répertoire.');
+  res.json({ok:true,archived});
  });
- app.put('/api/laboratories/:id',...guard,async(req,res)=>{const id=Number(req.params.id);if(!Number.isSafeInteger(id)||id<1)throw fail(400,'Laboratoire invalide.');const d=await validate(req.body);if(!Number.isSafeInteger(req.body.revision))throw fail(400,'Actualisez la fiche avant de la modifier.');const previous=(await db.query('SELECT id,details,revision FROM laboratories WHERE id=$1',[id])).rows[0];if(!previous||previous.revision!==req.body.revision)throw fail(409,'Cette fiche a changé. Rechargez-la.');const row=(await db.query('UPDATE laboratories SET name=$2,order_mode=$3,responsible_id=$4,details=$5::jsonb,updated_by=$6,updated_at=now(),revision=revision+1 WHERE id=$1 AND revision=$7 RETURNING *',[id,d.name,d.orderMode,d.responsibleId,JSON.stringify(conditionsWithHistory(d.details,previous.details)),req.auth.id,req.body.revision])).rows[0];if(!row)throw fail(409,'Cette fiche a changé. Revenez au répertoire et ouvrez sa version actuelle.');res.json(clean(row));});
+ app.put('/api/laboratories/:id',...guard,async(req,res)=>{const id=Number(req.params.id);if(!Number.isSafeInteger(id)||id<1)throw fail(400,'Laboratoire invalide.');const d=await validate(req.body);if(!Number.isSafeInteger(req.body.revision))throw fail(400,'Actualisez la fiche avant de la modifier.');const previous=(await db.query("SELECT id,details,revision FROM laboratories WHERE id=$1 AND NOT (details ? 'directoryRemovedAt')",[id])).rows[0];if(!previous||previous.revision!==req.body.revision)throw fail(409,'Cette fiche a changé. Rechargez-la.');const row=(await db.query('UPDATE laboratories SET name=$2,order_mode=$3,responsible_id=$4,details=$5::jsonb,updated_by=$6,updated_at=now(),revision=revision+1 WHERE id=$1 AND revision=$7 RETURNING *',[id,d.name,d.orderMode,d.responsibleId,JSON.stringify(conditionsWithHistory(d.details,previous.details)),req.auth.id,req.body.revision])).rows[0];if(!row)throw fail(409,'Cette fiche a changé. Revenez au répertoire et ouvrez sa version actuelle.');res.json(clean(row));});
 }

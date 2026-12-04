@@ -71,14 +71,14 @@ export async function renderLaboratories({container,api,enableImport=false,isCur
   dialog.showModal();
  }
  async function removeLaboratory(l,control,feedback){
-  if(!window.confirm('Supprimer définitivement la fiche « '+l.name+' » et ses documents joints ?'))return;
+  if(!window.confirm('Retirer la fiche « '+l.name+' » du répertoire ? Si elle est liée à une autre fiche, elle sera conservée pour préserver ce lien. Sinon, elle et ses documents seront supprimés définitivement.'))return;
   control.disabled=true;
   feedback.textContent='';
   try{
-   await api('/api/laboratories/'+l.id,'DELETE',{revision:l.revision});
+   const result=await api('/api/laboratories/'+l.id,'DELETE',{revision:l.revision});
    if(!isCurrent()||!control.isConnected)return;
    labs=labs.filter(item=>item.id!==l.id);
-   status.textContent='Fiche supprimée.';
+   status.textContent=result.archived?'Fiche retirée du répertoire. Les liens existants sont conservés.':'Fiche supprimée.';
    directory();
   }catch(error){if(isCurrent())feedback.textContent=error.message;}
   finally{control.disabled=false;}
