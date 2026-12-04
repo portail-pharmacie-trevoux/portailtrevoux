@@ -15,11 +15,11 @@ export async function mountLeaveReview(panel){
   const weeks=element('div');
   const toolbar=element('div','','leave-review-actions');
   const today=new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Paris',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
-  const picker=element('input');picker.type='date';picker.value=today;
+  const picker=element('input');picker.type='date';picker.value=panel.dataset.leaveRequestDay||today;
   const dateLabel=element('label','Choisir une date ');dateLabel.append(picker);
   const pendingOnly=element('input');pendingOnly.type='checkbox';
   const pendingLabel=element('label');pendingLabel.append(pendingOnly,' Demandes en attente uniquement');
-  let selectedWeek=weekOf(today),loadedRows=null;
+  let selectedWeek=weekOf(picker.value),loadedRows=null;
   const changeWeek=offset=>{
     const day=date(selectedWeek);day.setUTCDate(day.getUTCDate()+offset*7);
     picker.value=iso(day);selectDate();
@@ -97,6 +97,14 @@ export async function mountLeaveReview(panel){
   try{
     const session=await request('/api/me');csrf=session.csrf;user=session.user;
     if(user.role!=='admin'){notice.textContent='Rubrique réservée à l’administration.';return;}
-    await refresh();notice.textContent='';
+    panel.addEventListener('leave-request-created',async()=>{
+      try{
+        picker.value=panel.dataset.leaveRequestDay;
+        selectDate();
+        await refresh();
+        notice.textContent='Demande créée et en attente de validation.';
+      }catch(error){notice.textContent=error.message;}
+    });
+    await refresh();notice.textContent=panel.dataset.leaveRequestDay?'Demande créée et en attente de validation.':'';
   }catch(error){notice.textContent=error.message;}
 }
