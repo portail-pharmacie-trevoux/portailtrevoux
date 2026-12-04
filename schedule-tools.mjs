@@ -28,7 +28,20 @@ export function registerScheduleTools({app,db,auth,ready,admin,csrf,canAccess,fa
   const team=req.query.scope==='team';if(req.query.scope&&!['mine','team'].includes(req.query.scope))throw fail(400,'Vue invalide.');if(team&&req.auth.role!=='admin')throw fail(403,'Réservé aux administrateurs.');
   const rows=(await db.query(`SELECT l.id,l.user_id,u.name,l.leave_type,l.start_date::text,l.end_date::text,l.start_part,l.end_part,l.comment,l.status,l.revision,l.planning_applied,l.cancelled_at,l.review_note,l.created_at,l.reviewed_at,r.name AS reviewer_name FROM leave_requests l JOIN users u ON u.id=l.user_id LEFT JOIN users r ON r.id=l.reviewed_by ${team?'':'WHERE l.user_id=$1'} ORDER BY l.created_at DESC,l.id DESC`,team?[]:[req.auth.id])).rows;res.json(rows);
  });
- app.post('/api/leave-requests',...write,async(req,res)=>{const l=validateLeave(req.body);try{const row=(await db.query('INSERT INTO leave_requests(user_id,leave_type,start_date,end_date,start_part,end_part,comment) VALUES($1,$2,$3::date,$4::date,$5,$6,$7) RETURNING id,status,revision',[req.auth.id,l.leaveType,l.startDate,l.endDate,l.startPart,l.endPart,l.comment])).rows[0];res.status(201).json(row);}catch(e){if(e.code==='23505')throw fail(409,'Cette demande est déjà en attente de validation.');throw e;}});
+ app.post('/api/leave-requests',...write,async(req,res)=>{
+  const delegated=Object.hasOwn(req.body||{},'collaboratorId');
+  if(delegated&&req.auth.role!=='admin')throw fail(403,'Réservé aux administrateurs.');
+  if(delegated&&(!Number.isSafeInteger(req.body.collaboratorId)||req.body.collaboratorId<1||req.body.collaboratorId>2147483647))throw fail(400,'Choisissez un collaborateur valide.');
+  const userId=delegated?req.body.collaboratorId:req.auth.id;
+  const leave=validateLeave(req.body);
+  try{
+   const {rows}=await db.query(`INSERT INTO leave_requests(user_id,leave_type,start_date,end_date,start_part,end_part,comment)
+     SELECT id,$2,$3::date,$4::date,$5,$6,$7 FROM users WHERE id=$1 AND active=TRUE FOR SHARE
+     RETURNING id,status,revision`,[userId,leave.leaveType,leave.startDate,leave.endDate,leave.startPart,leave.endPart,leave.comment]);
+   if(!rows.length)throw fail(409,'Ce collaborateur n’est plus actif.');
+   res.status(201).json(rows[0]);
+  }catch(error){if(error.code==='23505')throw fail(409,'Cette demande est déjà en attente de validation.');throw error;}
+ });
  app.post('/api/leave-requests/:id/cancel',...write,async(req,res)=>{const row=(await db.query("UPDATE leave_requests SET status='cancelled',revision=revision+1 WHERE id=$1 AND user_id=$2 AND revision=$3 AND status='pending' RETURNING id,status,revision",[id(req.params.id),req.auth.id,revision(req.body)])).rows[0];if(!row)throw fail(409,'La demande a changé ou ne peut plus être annulée.');res.json(row);});
  app.get('/api/leave-requests/:id/preview',...read,admin,async(req,res)=>res.json(await previewLeave(db,id(req.params.id),req.auth,req.query.boundary||'13:30')));
  app.post('/api/leave-requests/:id/review',...adminWrite,async(req,res)=>{if(!['approved','refused'].includes(req.body?.status)||typeof req.body.note!=='string'||req.body.note.length>1200)throw fail(400,'Décision invalide.');revision(req.body);res.json(await reviewLeave(db,id(req.params.id),req.body,req.auth));});
