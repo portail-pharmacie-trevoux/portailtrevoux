@@ -25,8 +25,49 @@ export async function renderEconomicIndicators({container,api,isAdmin,isCurrent}
   comparison.add(new Option('Le mois précédent','-1'));
   comparison.add(new Option('Le même mois de l’année précédente','-12'));
   toolbar.append(monthLabel,comparisonLabel);
+  const rolling=element('section');
+  rolling.setAttribute('aria-label','Chiffre d’affaires HT glissant');
   let rows=[];
   const total=record=>record.rates.reduce((sum,row)=>sum+row.cents,0);
+  function drawRolling(){
+    rolling.replaceChildren();
+    if(!rows.length)return;
+    const end=rows.reduce((latest,report)=>report.month>latest?report.month:latest,rows[0].month);
+    const windows=[6,12].map(length=>{
+      const start=offset(end,1-length);
+      const reports=rows.filter(report=>report.month>=start&&report.month<=end);
+      const rates=new Map();
+      for(const report of reports){
+        for(const {rate,cents} of report.rates)rates.set(rate,(rates.get(rate)??0)+cents);
+      }
+      return {length,start,reports,rates};
+    });
+    const table=element('table');
+    const header=table.createTHead().insertRow();
+    for(const label of ['CA HT cumulé','6 mois glissants','12 mois glissants']){
+      const cell=element('th',label);cell.scope='col';header.append(cell);
+    }
+    const body=table.createTBody();
+    function add(label,values){
+      const row=body.insertRow(),heading=element('th',label);
+      heading.scope='row';row.append(heading);
+      for(const value of values)row.insertCell().textContent=value;
+    }
+    add('Période',windows.map(window=>monthName(window.start)+' – '+monthName(end)));
+    add('Mois publiés',windows.map(({length,reports})=>reports.length+' / '+length));
+    add('Total officine',windows.map(({reports})=>format.format(reports.reduce((sum,report)=>sum+total(report),0)/100)));
+    const rates=new Set(windows.flatMap(window=>[...window.rates.keys()]));
+    for(const rate of [...rates].sort((a,b)=>a-b)){
+      const label=new Intl.NumberFormat('fr-FR').format(rate/100);
+      add('TVA '+label+' %',windows.map(window=>window.rates.has(rate)?format.format(window.rates.get(rate)/100):'—'));
+    }
+    const wrapper=element('div');
+    wrapper.style.overflowX='auto';wrapper.append(table);
+    rolling.append(wrapper);
+    if(windows.some(({length,reports})=>reports.length<length)){
+      rolling.append(element('p','Les cumuls portent sur les mois publiés. Les mois manquants sont exclus.'));
+    }
+  }
   function draw(){
     output.replaceChildren();
     const current=rows.find(row=>row.month===month.value);
@@ -83,6 +124,7 @@ export async function renderEconomicIndicators({container,api,isAdmin,isCurrent}
     rows=data;month.replaceChildren(...rows.map(row=>new Option(monthName(row.month),row.month)));
     if(rows.some(row=>row.month===selected))month.value=selected;
     month.disabled=comparison.disabled=!rows.length;
+    drawRolling();
     draw();
   }
   month.onchange=comparison.onchange=draw;
@@ -152,6 +194,6 @@ export async function renderEconomicIndicators({container,api,isAdmin,isCurrent}
     admin.setAttribute('aria-haspopup','dialog');
     toolbar.append(admin,dialog);
   }
-  container.replaceChildren(toolbar,status,output);
+  container.replaceChildren(rolling,toolbar,status,output);
   try{await load();}catch(error){if(isCurrent())status.textContent=error.message;}
 }
