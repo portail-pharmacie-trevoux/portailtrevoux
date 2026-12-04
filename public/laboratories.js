@@ -3,7 +3,7 @@ import {whatsappNumber} from './whatsapp.js';
 const node=(tag,text='',cls='')=>{const n=document.createElement(tag);n.textContent=text;n.className=cls;return n;};
 const button=(text,action,cls='btn')=>{const b=node('button',text,cls);b.type='button';b.onclick=action;return b;};
 const fields=[['conditions','Conditions commerciales','textarea',4000],['franco','Franco : montant et conditions','textarea',1000],['commercialName','Nom et prénom du commercial','text',160],['commercialEmail','E-mail du commercial','email',254],['commercialPhone','Téléphone du commercial','tel',50],['labAddress','Adresse du laboratoire','textarea',500],['labPhone','Téléphone du laboratoire','tel',50],['labEmail','E-mail du laboratoire','email',254],['labWebsite','Site internet du laboratoire','url',500],['orderEmail','E-mail du service commandes','email',254],['customerNumber','Numéro de compte client','text',100],['notes','Informations complémentaires','textarea',4000]];
-export async function renderLaboratories({container,api,isCurrent=()=>true,now=()=>new Date()}){
+export async function renderLaboratories({container,api,enableImport=false,isCurrent=()=>true,now=()=>new Date()}){
  let [labs,people]=await Promise.all([api('/api/laboratories'),api('/api/laboratories/responsibles')]);if(!isCurrent())return;
  const status=node('p','','status-line');status.setAttribute('role','status');let query='';
  const sorted=()=>labs.slice().sort((a,b)=>a.name.localeCompare(b.name,'fr',{sensitivity:'base'}));
@@ -12,13 +12,67 @@ export async function renderLaboratories({container,api,isCurrent=()=>true,now=(
  function directory(){
   if(!isCurrent())return;const top=node('div','','lab-toolbar universe-toolbar'),label=node('label','Rechercher un laboratoire');label.htmlFor='lab-search';const search=node('input');search.id='lab-search';search.type='search';search.value=query;search.placeholder='Nom, commercial, responsable…';
   const searchGroup=node('div','','universe-search'),actions=node('div','','universe-actions');searchGroup.append(label,search);actions.append(button('Ajouter un laboratoire',()=>edit(),'btn primary'));top.append(searchGroup,actions);const grid=node('div','','lab-grid');
-  const draw=()=>{grid.replaceChildren();const matches=sorted().filter(l=>normalize([l.name,l.commercialName,l.responsibleName].join(' ')).includes(normalize(query)));if(!matches.length)grid.append(node('p',labs.length?'Aucun laboratoire ne correspond à la recherche.':'Aucun laboratoire ajouté. Créez la première fiche fournisseur.','empty'));
-   matches.forEach(l=>{const b=button('',()=>detail(l),'lab-card');if(l.logoVersion)b.append(logo(l));b.append(node('strong',l.name),node('span','Commande : '+(l.orderMode==='pharmacie'?'Pharmacie':'Groupement')),node('span',l.orderMode==='pharmacie'?'Responsable : '+(l.responsibleName||'À désigner'):'Commande via le groupement'));grid.append(b);});};
-  search.oninput=()=>{query=search.value;draw();};container.replaceChildren(top,status,grid);draw();
+  const draw=()=>{grid.replaceChildren();const matches=sorted().filter(l=>normalize([l.name,l.commercialName,l.responsibleName||l.importedResponsibleName].join(' ')).includes(normalize(query)));if(!matches.length)grid.append(node('p',labs.length?'Aucun laboratoire ne correspond à la recherche.':'Aucun laboratoire ajouté. Créez la première fiche fournisseur.','empty'));
+   matches.forEach(l=>{const b=button('',()=>detail(l),'lab-card');if(l.logoVersion)b.append(logo(l));b.append(node('strong',l.name),node('span','Commande : '+(l.orderMode==='pharmacie'?'Pharmacie':'Groupement')),node('span',l.orderMode==='pharmacie'?'Responsable : '+(l.responsibleName||l.importedResponsibleName||'À désigner'):'Commande via le groupement'));grid.append(b);});};
+  search.oninput=()=>{query=search.value;draw();};container.replaceChildren(top,status,grid);
+  if(enableImport){
+   const administration=node('div','','lab-toolbar');
+   administration.style.justifyContent='flex-end';
+   const trigger=button('Administration',openImport,'btn admin-menu-trigger');
+   trigger.setAttribute('aria-haspopup','dialog');
+   administration.append(trigger);container.prepend(administration);
+  }
+  draw();
+ }
+ function openImport(){
+  const dialog=node('dialog','','people-administration-dialog');
+  dialog.setAttribute('aria-label','Administration des laboratoires');
+  const header=node('header');
+  const close=button('Fermer',()=>dialog.close());
+  header.append(node('h2','Administration'),close);
+  const section=node('details'),form=node('form'),file=node('input'),label=node('label','Sélectionner un fichier Excel '),feedback=node('p','','status-line');
+  const submit=node('button','Importer les laboratoires','btn primary');
+  file.type='file';file.accept='.xlsx';file.required=true;label.append(file);
+  submit.type='submit';feedback.setAttribute('role','status');
+  form.append(node('p','Utilisez le format de l’export Laboratoires (.xlsx, 100 fiches maximum). Les fiches existantes seront ignorées. Les documents joints sont exclus.'),label,submit,feedback);
+  section.append(node('summary','Import d’un fichier Excel'),form);
+  dialog.append(header,section);container.append(dialog);
+  let imported=false;
+  dialog.addEventListener('close',async()=>{
+   dialog.remove();
+   if(!imported||!isCurrent())return;
+   try{labs=await api('/api/laboratories');if(isCurrent()){query='';directory();}}
+   catch(error){if(isCurrent())status.textContent=error.message;}
+  },{once:true});
+  dialog.addEventListener('cancel',event=>{if(submit.disabled)event.preventDefault();});
+  form.onsubmit=async event=>{
+   event.preventDefault();
+   const selected=file.files[0];
+   if(!selected||!selected.size||selected.size>1024*1024||! /\.xlsx$/i.test(selected.name)){
+    feedback.textContent='Choisissez un fichier .xlsx de 1 Mo maximum.';return;
+   }
+   submit.disabled=close.disabled=file.disabled=true;
+   feedback.textContent='Import en cours…';
+   try{
+    const fileData=await new Promise((resolve,reject)=>{
+     const reader=new FileReader();
+     reader.onload=()=>resolve(reader.result.split(',')[1]);
+     reader.onerror=()=>reject(Error('Impossible de lire le fichier.'));
+     reader.readAsDataURL(selected);
+    });
+    const result=await api('/api/laboratories/import','POST',{fileData});
+    if(!isCurrent())return;
+    form.reset();
+    imported=true;
+    status.textContent=feedback.textContent=result.added+' fiche(s) ajoutée(s), '+result.skipped+' fiche(s) déjà présente(s).';
+   }catch(error){if(isCurrent())feedback.textContent=error.message;}
+   finally{submit.disabled=close.disabled=file.disabled=false;}
+  };
+  dialog.showModal();
  }
  function detail(l){
   if(!isCurrent())return;const top=node('div','','lab-toolbar');top.append(button('Retour au répertoire',directory),button('Modifier la fiche',()=>edit(l),'btn primary'));
-  const sheet=node('article','','lab-sheet');if(l.logoVersion)sheet.append(logo(l));sheet.append(node('h3',l.name),node('p','Commande : '+(l.orderMode==='pharmacie'?'Pharmacie':'Groupement')));if(l.orderMode==='pharmacie')sheet.append(node('p','Responsable : '+(l.responsibleName||'À désigner')));
+  const sheet=node('article','','lab-sheet');if(l.logoVersion)sheet.append(logo(l));sheet.append(node('h3',l.name),node('p','Commande : '+(l.orderMode==='pharmacie'?'Pharmacie':'Groupement')));if(l.orderMode==='pharmacie')sheet.append(node('p','Responsable : '+(l.responsibleName||l.importedResponsibleName||'À désigner')));
   const periods=laboratoryConditions(l,now()),current=periods.current;
   sheet.append(node('p',current?'Conditions commerciales en vigueur du 01/01/'+current.year+' au 31/12/'+current.year:'Aucune condition commerciale en vigueur','field-note lab-conditions-status'));
   const archive=node('details','','lab-conditions-history'),archiveList=node('div');archive.append(node('summary','Historique des conditions commerciales'),archiveList);

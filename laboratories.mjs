@@ -1,4 +1,5 @@
 import {validateProcedureFile} from './procedure-files.mjs';
+import {laboratoryNameKey,parseLaboratoryWorkbook} from './laboratory-workbook.mjs';
 import express from 'express';
 import {exportLaboratories} from './laboratories-export.mjs';
 import {canModify} from './security.mjs';
@@ -65,6 +66,38 @@ export function registerLaboratories({app,db,auth,ready,csrf,viewUniverse,fail,p
  });
  app.delete('/api/laboratories/:id/documents/:documentId',...guard,async(req,res)=>{const row=(await db.query('DELETE FROM laboratory_documents WHERE laboratory_id=$1 AND id=$2 RETURNING id',[req.params.id,req.params.documentId])).rows[0];if(!row)throw fail(404,'Document introuvable.');res.json({ok:true});});
  async function validate(body){const data=validateLaboratory(body,fail);if(data.responsibleId&&!(await db.query('SELECT id FROM users WHERE id=$1 AND active=TRUE',[data.responsibleId])).rows[0])throw fail(400,'Le responsable doit être un collaborateur actif.');return data;}
+ app.post('/api/laboratories/import',...guard,(req,res,next)=>{
+  if(req.auth.role!=='admin')return next(fail(403,'Import réservé aux administrateurs.'));
+  next();
+ },express.json({limit:'2mb'}),async(req,res)=>{
+  const encoded=req.body?.fileData;
+  if(typeof encoded!=='string'||encoded.length>1398104||! /^[A-Za-z0-9+/]+={0,2}$/.test(encoded))throw fail(400,'Choisissez un fichier .xlsx de 1 Mo maximum.');
+  let entries;
+  try{entries=parseLaboratoryWorkbook(Buffer.from(encoded,'base64'));}catch(error){throw fail(400,error.message);}
+  const client=await db.connect();
+  let added=0,skipped=0;
+  try{
+   await client.query('BEGIN');
+   await client.query('LOCK TABLE laboratories IN SHARE ROW EXCLUSIVE MODE');
+   const existing=new Set((await client.query('SELECT name FROM laboratories')).rows.map(row=>laboratoryNameKey(row.name)));
+   const people=(await client.query('SELECT id,name,first_name,last_name FROM users WHERE active=TRUE')).rows;
+   for(const entry of entries){
+    const key=laboratoryNameKey(entry.name);
+    if(existing.has(key)){skipped++;continue;}
+    const responsible=laboratoryNameKey(entry.responsibleName);
+    const matches=responsible?people.filter(person=>[person.name,[person.first_name,person.last_name].filter(Boolean).join(' ')].some(name=>laboratoryNameKey(name)===responsible)):[];
+    const responsibleId=matches.length===1?matches[0].id:null;
+    const missingResponsible=entry.orderMode==='pharmacie'&&!responsibleId;
+    const data=validateLaboratory({...entry,responsibleId,orderMode:missingResponsible?'groupement':entry.orderMode},(code,message)=>fail(code,entry.name+' : '+message));
+    const details=conditionsWithHistory(data.details,{conditionsHistory:entry.conditionsHistory});
+    if(missingResponsible&&entry.responsibleName)details.importedResponsibleName=entry.responsibleName;
+    await client.query('INSERT INTO laboratories(name,order_mode,responsible_id,details,updated_by) VALUES($1,$2,$3,$4::jsonb,$5)',[data.name,entry.orderMode,data.responsibleId,JSON.stringify(details),req.auth.id]);
+    added++;
+   }
+   await client.query('COMMIT');
+  }catch(error){await client.query('ROLLBACK');throw error;}finally{client.release();}
+  res.status(201).json({added,skipped});
+ });
  app.post('/api/laboratories',...guard,async(req,res)=>{const d=await validate(req.body);const row=(await db.query('INSERT INTO laboratories(name,order_mode,responsible_id,details,updated_by) VALUES($1,$2,$3,$4::jsonb,$5) RETURNING *',[d.name,d.orderMode,d.responsibleId,JSON.stringify(conditionsWithHistory(d.details)),req.auth.id])).rows[0];await publish('Laboratoires','Laboratoire ajouté : '+d.name);res.status(201).json(clean(row));});
  app.put('/api/laboratories/:id',...guard,async(req,res)=>{const id=Number(req.params.id);if(!Number.isSafeInteger(id)||id<1)throw fail(400,'Laboratoire invalide.');const d=await validate(req.body);if(!Number.isSafeInteger(req.body.revision))throw fail(400,'Actualisez la fiche avant de la modifier.');const previous=(await db.query('SELECT id,details,revision FROM laboratories WHERE id=$1',[id])).rows[0];if(!previous||previous.revision!==req.body.revision)throw fail(409,'Cette fiche a changé. Rechargez-la.');const row=(await db.query('UPDATE laboratories SET name=$2,order_mode=$3,responsible_id=$4,details=$5::jsonb,updated_by=$6,updated_at=now(),revision=revision+1 WHERE id=$1 AND revision=$7 RETURNING *',[id,d.name,d.orderMode,d.responsibleId,JSON.stringify(conditionsWithHistory(d.details,previous.details)),req.auth.id,req.body.revision])).rows[0];if(!row)throw fail(409,'Cette fiche a changé. Revenez au répertoire et ouvrez sa version actuelle.');res.json(clean(row));});
 }
