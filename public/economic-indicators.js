@@ -27,7 +27,7 @@ export async function renderEconomicIndicators({container,api,isAdmin,isCurrent}
   toolbar.append(monthLabel,comparisonLabel);
   const rolling=element('section');
   rolling.setAttribute('aria-label','Chiffre d’affaires HT glissant');
-  let rows=[];
+  let rows=[],annualReference=null;
   const total=record=>record.rates.reduce((sum,row)=>sum+row.cents,0);
   function drawRolling(){
     rolling.replaceChildren();
@@ -44,26 +44,41 @@ export async function renderEconomicIndicators({container,api,isAdmin,isCurrent}
     });
     const table=element('table');
     const header=table.createTHead().insertRow();
-    for(const label of ['CA HT cumulé','6 mois glissants','12 mois glissants']){
+    for(const label of ['CA HT cumulé','6 mois glissants','12 mois glissants','12 mois / année 2025']){
       const cell=element('th',label);cell.scope='col';header.append(cell);
     }
     const body=table.createTBody();
-    function add(label,values){
+    function add(label,values,baseline=null){
       const row=body.insertRow(),heading=element('th',label);
       heading.scope='row';row.append(heading);
       for(const value of values)row.insertCell().textContent=value;
+      const progressCell=row.insertCell();
+      if(baseline===null){progressCell.textContent='—';return;}
+      const [current,reference]=baseline;
+      if(reference<=0){progressCell.textContent='—';return;}
+      const ratio=current/reference;
+      const bar=element('progress');
+      bar.max=1;bar.value=Math.max(0,Math.min(1,ratio));
+      bar.style.accentColor='#0b7967';
+      const detail=percent.format(ratio).replace(/^\+/,'')+' · sur '+format.format(reference/100);
+      bar.setAttribute('aria-label',label+' : '+detail);
+      progressCell.append(bar,element('div',detail));
     }
     add('Période',windows.map(window=>monthName(window.start)+' – '+monthName(end)));
     add('Mois publiés',windows.map(({length,reports})=>reports.length+' / '+length));
-    add('Total officine',windows.map(({reports})=>format.format(reports.reduce((sum,report)=>sum+total(report),0)/100)));
+    const totals=windows.map(({reports})=>reports.reduce((sum,report)=>sum+total(report),0));
+    add('Total officine',totals.map(value=>format.format(value/100)),annualReference?[totals[1],total(annualReference)]:null);
     const rates=new Set(windows.flatMap(window=>[...window.rates.keys()]));
     for(const rate of [...rates].sort((a,b)=>a-b)){
       const label=new Intl.NumberFormat('fr-FR').format(rate/100);
-      add('TVA '+label+' %',windows.map(window=>window.rates.has(rate)?format.format(window.rates.get(rate)/100):'—'));
+      const reference=annualReference?.rates.find(row=>row.rate===rate);
+      const current=windows[1].rates.get(rate);
+      add('TVA '+label+' %',windows.map(window=>window.rates.has(rate)?format.format(window.rates.get(rate)/100):'—'),reference&&current!==undefined?[current,reference.cents]:null);
     }
     const wrapper=element('div');
     wrapper.style.overflowX='auto';wrapper.append(table);
     rolling.append(wrapper);
+    if(!annualReference)rolling.append(element('p','Référence annuelle 2025 à renseigner dans Administration.'));
     if(windows.some(({length,reports})=>reports.length<length)){
       rolling.append(element('p','Les cumuls portent sur les mois publiés. Les mois manquants sont exclus.'));
     }
@@ -119,7 +134,8 @@ export async function renderEconomicIndicators({container,api,isAdmin,isCurrent}
     const wrapper=element('div');wrapper.style.overflowX='auto';wrapper.append(table);output.append(wrapper);
   }
   async function load(selected){
-    const data=await api('/api/economic-indicators');
+    const [data,reference]=await Promise.all([api('/api/economic-indicators'),api('/api/economic-indicators?reference=2025')]);
+    annualReference=reference;
     if(!isCurrent())return;
     rows=data;month.replaceChildren(...rows.map(row=>new Option(monthName(row.month),row.month)));
     if(rows.some(row=>row.month===selected))month.value=selected;
@@ -188,8 +204,38 @@ export async function renderEconomicIndicators({container,api,isAdmin,isCurrent}
       }catch(error){if(isCurrent())report.textContent=error.message;}
       finally{analyze.disabled=period.disabled=file.disabled=false;}
     };
-    dialog.append(header,form);
-    const admin=button('Administration',()=>dialog.showModal());
+    const reference=element('details');
+    reference.append(element('summary','Référence annuelle 2025'));
+    const referenceForm=element('form');
+    const inputs=[0,210,550,1000,2000].map(rate=>{
+      const label=element('label','CA HT TVA '+rate/100+' % ');
+      const input=element('input');input.type='number';input.min='0';input.step='0.01';input.required=true;
+      label.append(input);referenceForm.append(label);
+      return {rate,input};
+    });
+    const saveReference=element('button','Enregistrer la référence 2025');
+    saveReference.className='btn primary';
+    const referenceStatus=element('p');
+    referenceStatus.setAttribute('role','status');
+    referenceForm.append(saveReference,referenceStatus);
+    referenceForm.onsubmit=async event=>{
+      event.preventDefault();
+      saveReference.disabled=true;
+      try{
+        annualReference=await api('/api/economic-indicators','PUT',{referenceYear:2025,rates:inputs.map(({rate,input})=>({rate,cents:Math.round(input.valueAsNumber*100)}))});
+        drawRolling();
+        referenceStatus.textContent='Référence annuelle enregistrée.';
+      }catch(error){referenceStatus.textContent=error.message;}finally{saveReference.disabled=false;}
+    };
+    reference.append(referenceForm);
+    dialog.append(header,form,reference);
+    const admin=button('Administration',()=>{
+      for(const {rate,input} of inputs){
+        const row=annualReference?.rates.find(entry=>entry.rate===rate);
+        input.value=row?String(row.cents/100):'';
+      }
+      dialog.showModal();
+    });
     admin.classList.add('admin-menu-trigger');
     admin.setAttribute('aria-haspopup','dialog');
     toolbar.append(admin,dialog);
