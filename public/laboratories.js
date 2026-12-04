@@ -144,7 +144,18 @@ export async function renderLaboratories({container,api,enableImport=false,isCur
   function field(key,label,type,max){const labelNode=node('label',label),input=node(type==='textarea'?'textarea':'input');input.id='lab-'+key;labelNode.htmlFor=input.id;if(type!=='textarea')input.type=type;else input.rows=3;input.maxLength=max;input.value=l?.[key]||'';inputs[key]=input;form.append(labelNode,input);return input;}
   field('name','Nom du laboratoire','text',160).required=true;
   const modeLabel=node('label','Commande');modeLabel.htmlFor='lab-order-mode';const mode=node('select');mode.id='lab-order-mode';for(const [value,text] of [['pharmacie','Pharmacie'],['groupement','Groupement']]){const o=node('option',text);o.value=value;mode.append(o);}mode.value=l?.orderMode||'pharmacie';
-  const responsibleBox=node('div'),responsibleLabel=node('label','Collaborateur responsable');responsibleLabel.htmlFor='lab-responsible';const responsible=node('select');responsible.id='lab-responsible';const empty=node('option','Choisir le responsable');empty.value='';responsible.append(empty);people.forEach(p=>{const o=node('option',p.name);o.value=p.id;responsible.append(o);});responsible.value=l?.responsibleId||'';responsibleBox.append(responsibleLabel,responsible);form.append(modeLabel,mode,responsibleBox);
+  const responsibleBox=node('div'),responsibleLabel=node('label','Collaborateur responsable');responsibleLabel.htmlFor='lab-responsible';const responsible=node('select');responsible.id='lab-responsible';const empty=node('option','Choisir le responsable');empty.value='';responsible.append(empty);const uniquePeople=new Map();
+  for(const person of people){
+   const key=normalize(person.name).trim().replace(/\s+/g,' ');
+   if(!key)continue;
+   if(!uniquePeople.has(key)||String(person.id)===String(l?.responsibleId))uniquePeople.set(key,person);
+  }
+  for(const person of uniquePeople.values()){
+   const option=node('option',person.name);
+   option.value=person.id;
+   responsible.append(option);
+  }
+  responsible.value=l?.responsibleId||'';responsibleBox.append(responsibleLabel,responsible);form.append(modeLabel,mode,responsibleBox);
   const toggle=()=>{responsibleBox.hidden=mode.value!=='pharmacie';responsible.required=mode.value==='pharmacie';responsible.disabled=mode.value!=='pharmacie';};mode.onchange=toggle;toggle();
   const logoLabel=node('label','Logo de la marque');logoLabel.htmlFor='lab-logo-file';const logoFile=node('input');logoFile.id='lab-logo-file';logoFile.type='file';logoFile.accept='.png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp';
   const help=node('p','PNG, JPEG ou WebP — 2 Mo maximum. Le logo sera affiché sur la tuile.','field-note');const find=node('a','Rechercher le logo sur internet','btn small');find.href='https://www.google.com/search?tbm=isch&q='+encodeURIComponent((l?.name||'laboratoire')+' logo officiel');find.target='_blank';find.rel='noopener noreferrer';inputs.name.oninput=()=>find.href='https://www.google.com/search?tbm=isch&q='+encodeURIComponent(inputs.name.value+' logo officiel');
