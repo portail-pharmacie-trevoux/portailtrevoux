@@ -350,8 +350,35 @@ export function createApp(db,config) {
     res.json({added:rows.length,duplicates:tracks.length-rows.length});
   });
   app.get('/api/music',auth,ready,viewUniverse('Fun'),async(req,res)=>{
-    res.json((await db.query('SELECT id,artist,title,contributor,source,created_at FROM music_tracks ORDER BY created_at DESC,id DESC')).rows);
+    res.json((await db.query(`SELECT t.id,t.artist,t.title,t.contributor,t.source,t.created_at,
+      CASE WHEN t.source='proposal' THEN t.created_at::text ELSE p.value END AS proposed_at
+      FROM music_tracks t LEFT JOIN settings p ON p.key='music-proposed-at:'||t.id
+      WHERE $1::boolean OR t.source<>'proposal' ORDER BY t.created_at DESC,t.id DESC`,[config.menuOnly===true])).rows);
   });
+  if(config.menuOnly){
+    app.post('/api/music/proposals',auth,ready,viewUniverse('Fun'),csrf,async(req,res)=>{
+      const {artist,title,trackKey}=validateMusic(req.body);
+      const {rows}=await db.query(`INSERT INTO music_tracks(artist,title,track_key,contributor,added_by,source)
+        VALUES($1,$2,$3,$4,$5,'proposal') ON CONFLICT(track_key) DO NOTHING
+        RETURNING id,artist,title,contributor,source,created_at,created_at AS proposed_at`,[artist,title,trackKey,req.auth.name,req.auth.id]);
+      if(!rows[0])throw fail(409,'Ce morceau est déjà dans la liste ou en attente de validation.');
+      res.status(201).json(rows[0]);
+    });
+    app.post('/api/music/proposals/:id/approve',auth,ready,admin,csrf,async(req,res)=>{
+      const id=Number(req.params.id);
+      if(!Number.isInteger(id)||id<1||id>2147483647)throw fail(400,'Proposition invalide.');
+      const {rows}=await db.query(`WITH proposal AS (
+          SELECT id,created_at FROM music_tracks WHERE id=$1 AND source='proposal' FOR UPDATE
+        ), approved AS (
+          UPDATE music_tracks t SET source='validated',created_at=now() FROM proposal p WHERE t.id=p.id
+          RETURNING t.id,t.artist,t.title,t.contributor,t.source,t.created_at,p.created_at AS proposed_at
+        ), recorded AS (
+          INSERT INTO settings(key,value) SELECT 'music-proposed-at:'||id,proposed_at::text FROM approved
+        ) SELECT * FROM approved`,[id]);
+      if(!rows[0])throw fail(409,'Cette proposition a déjà été traitée.');
+      res.json(rows[0]);
+    });
+  }
   app.post('/api/music',auth,ready,editUniverse('Fun'),csrf,async(req,res)=>{
     const {artist,title,trackKey}=validateMusic(req.body);
     const {rows}=await db.query("INSERT INTO music_tracks(artist,title,track_key,contributor,added_by) VALUES($1,$2,$3,$4,$5) ON CONFLICT(track_key) DO NOTHING RETURNING id,artist,title,contributor,source,created_at",[artist,title,trackKey,req.auth.name,req.auth.id]);

@@ -133,7 +133,7 @@ export async function createScalingoProductionApp(db,env,adapters={}){
    const laboratoryWrite=['POST /api/laboratories','POST /api/laboratories/import'].includes(request)||
     (['PUT','DELETE'].includes(req.method)&&/^\/api\/laboratories\/[1-9]\d*$/.test(path))||
     (['POST','DELETE'].includes(req.method)&&/^\/api\/laboratories\/[1-9]\d*\/logo$/.test(path));
-   const musicRoute=['GET /api/music','HEAD /api/music','POST /api/music','POST /api/music/import','POST /api/music/export.csv'].includes(request);
+   const musicRoute=['GET /api/music','HEAD /api/music','POST /api/music/proposals','POST /api/music/import','POST /api/music/export.csv'].includes(request)||(req.method==='POST'&&/^\/api\/music\/proposals\/[1-9]\d*\/approve$/.test(path));
    if(!musicRoute&&!laboratoryRead&&!laboratoryWrite&&!economicIndicators&&!newsRead&&!newsWrite&&!invitationRoute&&!invitationMailRoute&&!sessionRoute&&!pageOrAsset&&!calendarConnection&&!personalAgenda&&!merchandisingReview&&!freshDirectoryRoute(req))return res.status(503).json({error:'Seul le menu principal est disponible pour le moment.'});
   }
   if(req.path.startsWith('/staging-')||req.path.startsWith('/api/staging-')||req.path==='/api/collaborateurs/import')return res.status(403).json({error:'Outil de préparation indisponible en production.'});
@@ -199,6 +199,7 @@ export async function createScalingoProductionApp(db,env,adapters={}){
  gate.use((req,res,next)=>{
   if(req.method==='POST'&&['/api/calendar/tasks','/api/calendar/reminders'].includes(req.path))return app(req,res,next);
   if(req.method==='PATCH'&&/^\/api\/calendar\/tasks\/[1-9]\d*\/completion$/.test(req.path))return app(req,res,next);
+  if(config.menuOnly&&req.method==='POST'&&req.path==='/api/music/proposals')return app(req,res,next);
   next();
  });
  gate.use((req,res,next)=>req.method==='POST'&&(req.path==='/api/quality/training/imports/analyze'||/^\/api\/quality\/training\/imports\/[a-f0-9-]{36}\/confirm$/i.test(req.path))?next():universeBoundary(req,res,next));

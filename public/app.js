@@ -281,7 +281,7 @@ async function openUniverse(name,{menuRoot=false}={}){
     }catch(error){if(currentUniverse===name&&session)q('#global-message').textContent=error.message;}
     return;
   }
-  if(session?.features?.menuOnly&&session.user.role!=='admin')return;
+  if(session?.features?.menuOnly&&session.user.role!=='admin'&&(name!=='Fun'||!tileAllowed(name)))return;
   // A retired Scalingo tile cannot be reopened from stale navigation or console calls.
   if(name==='Outils de calculs rapides'&&!q('.grid [data-universe="Outils de calculs rapides"]'))return;
   const viewRequest=++universeViewRequest;
@@ -735,9 +735,19 @@ async function renderMusic(){
   const artistLabel=node('label','Artiste'),artist=node('input');artist.type='text';artist.id='music-artist';artist.maxLength=200;artist.required=true;artist.placeholder='Ex. : Adele';artistLabel.htmlFor=artist.id;
   const titleLabel=node('label','Titre'),title=node('input');title.type='text';title.id='music-title';title.maxLength=200;title.required=true;title.placeholder='Ex. : Hometown Glory';titleLabel.htmlFor=title.id;
   const artistField=node('div'),titleField=node('div');artistField.append(artistLabel,artist);titleField.append(titleLabel,title);
-  const submit=node('button','Ajouter à la sélection','btn primary');submit.type='submit';
+  const submit=node('button',compact?'Envoyer la proposition':'Ajouter à la sélection','btn primary');submit.type='submit';
   const message=node('p','','music-feedback');message.setAttribute('role','status');
-  form.append(artistField,titleField,submit);if(!compact)content.append(intro);if(editable)content.append(form);else content.append(node('p','Vous consultez la sélection musicale. L’ajout de titres nécessite un droit de modification. La suppression est réservée aux administrateurs.','field-note'));content.append(message);
+  form.append(artistField,titleField,submit);if(!compact)content.append(intro);if(compact||editable)content.append(form);else content.append(node('p','Vous consultez la sélection musicale. L’ajout de titres nécessite un droit de modification. La suppression est réservée aux administrateurs.','field-note'));content.append(message);
+  if(compact){
+    form.hidden=true;
+    const propose=button('Proposer un morceau',()=>{
+      form.hidden=!form.hidden;
+      propose.setAttribute('aria-expanded',String(!form.hidden));
+      if(!form.hidden)title.focus();
+    },'btn primary');
+    propose.setAttribute('aria-expanded','false');
+    form.before(propose);
+  }
   if(!compact)content.append(node('p','La sélection musicale est partagée par l’équipe. L’administrateur peut importer une liste CSV, exporter les titres cochés et préparer leur transfert vers Deezer avec TuneMyMusic.','status-line'));
   const toolbar=node('div','','music-toolbar'),searchLabel=node('label','Retrouver un morceau'),search=node('input');search.type='search';search.id='music-search';search.placeholder='Artiste ou titre…';searchLabel.htmlFor=search.id;toolbar.append(searchLabel,search);
   const list=node('div','','music-list');list.setAttribute('role','list');const count=node('p','','status-line'),more=button('Afficher davantage',()=>{limit+=40;display();});let limit=40;
@@ -775,7 +785,7 @@ async function renderMusic(){
     const terms=normalizeSearch(search.value).split(/\s+/).filter(Boolean);
     return tracks.filter(t=>terms.every(term=>normalizeSearch(t.artist+' '+t.title).includes(term)));
   }
-  const selectAll=button('Tout cocher',()=>{filteredTracks().forEach(t=>selectedTracks.add(t.id));display();});
+  const selectAll=button('Tout cocher',()=>{filteredTracks().filter(t=>t.source!=='proposal').forEach(t=>selectedTracks.add(t.id));display();});
   const selectNone=button('Tout décocher',()=>{selectedTracks.clear();display();});
   const selectionTools=node('div','','music-selection-tools');selectionTools.append(selectAll,selectNone,node('span','« Tout cocher » sélectionne tous les résultats de la recherche, y compris les lignes non affichées.','field-note'));
   if(!compact)adminPanel.append(selectionTools);
@@ -825,7 +835,33 @@ async function renderMusic(){
       const song=node('span',t.title,'music-row-title'),artistName=node('span',t.artist,'music-row-artist');
       const added=node('time','','music-row-date'),addedDate=new Date(t.created_at);
       if(t.created_at&&!Number.isNaN(addedDate.getTime())){added.dateTime=addedDate.toISOString();added.textContent='Ajouté le '+addedDate.toLocaleDateString('fr-FR',{timeZone:'Europe/Paris'});}else added.textContent='Date inconnue';
-      row.append(check,song,artistName,added);list.append(row);
+      const pending=compact&&t.source==='proposal';
+      const dates=node('div');
+      if(!pending)dates.append(added);
+      if(compact&&t.proposed_at){
+        const date=new Date(t.proposed_at),proposed=node('time','Proposé le '+date.toLocaleDateString('fr-FR',{timeZone:'Europe/Paris'}),'music-row-date');
+        proposed.dateTime=date.toISOString();
+        const line=node('div');line.append(proposed);dates.append(line);
+      }
+      check.disabled=pending||(compact&&!isMusicAdmin);
+      row.append(check,song,artistName,dates);
+      if(pending){
+        row.append(node('span','En attente de validation'));
+        if(isMusicAdmin){
+          const approve=button('Valider',async()=>{
+            approve.disabled=true;
+            try{
+              const approved=await api('/api/music/proposals/'+t.id+'/approve','POST',{});
+              if(currentUniverse!=='Fun'||!row.isConnected)return;
+              tracks=tracks.map(track=>track.id===t.id?approved:track);
+              display();
+              message.textContent='Morceau validé.';
+            }catch(error){message.textContent=error.message;}finally{approve.disabled=false;}
+          });
+          row.append(approve);
+        }
+      }
+      list.append(row);
     });
     if(!visible.length)list.append(node('div','Aucun morceau ne correspond à votre recherche.','empty'));
     more.classList.toggle('hidden',visible.length<=limit);
@@ -834,9 +870,9 @@ async function renderMusic(){
   form.onsubmit=async event=>{
     event.preventDefault();submit.disabled=true;message.textContent='';
     try{
-      const track=await api('/api/music','POST',{artist:artist.value,title:title.value});
+      const track=await api(compact?'/api/music/proposals':'/api/music','POST',{artist:artist.value,title:title.value});
       if(currentUniverse!=='Fun')return;
-      tracks.unshift(track);form.reset();search.value='';limit=40;display();message.textContent='Votre morceau a été ajouté à la sélection partagée.';artist.focus();
+      tracks.unshift(track);form.reset();search.value='';limit=40;display();message.textContent=compact?'Proposition envoyée pour validation.':'Votre morceau a été ajouté à la sélection partagée.';artist.focus();
     }catch(e){message.textContent=e.message;}finally{submit.disabled=false;}
   };
   display();
