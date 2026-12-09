@@ -263,7 +263,7 @@ async function openUniverse(name,{menuRoot=false}={}){
     return;
   }
   if(name==='Agenda'&&q('#home .bento-menu')&&tileAllowed(name))return openBentoAgenda();
-  if(session?.features?.menuOnly&&name!=='Collaborateurs'&&name!=='Actualités'&&name!=='Laboratoires'){
+  if(session?.features?.menuOnly&&name!=='Collaborateurs'&&name!=='Actualités'&&name!=='Laboratoires'&&name!=='Fun'){
     if(session.user.role!=='admin'||!tileAllowed(name))return;
     const request=++universeViewRequest;
     currentUniverse=name;
@@ -287,9 +287,9 @@ async function openUniverse(name,{menuRoot=false}={}){
   const viewRequest=++universeViewRequest;
   q('#hr-import-action')?.remove();
   q('#universe-publications')?.remove();
-  currentUniverse=name;portalNavigation?.setUniverse(name);q('#home').classList.add('hidden');q('#detail').classList.remove('hidden');q('#global-message').textContent='';setUniverseHeading(name);q('#description').textContent=descriptions[name];q('#feedback').textContent='';setPeopleAddActions(name==='Collaborateurs'&&session.user.role==='admin');q('#content').replaceChildren(node('div','Chargement…','empty'));
+  currentUniverse=name;portalNavigation?.setUniverse(name);q('#home').classList.add('hidden');q('#detail').classList.remove('hidden');q('#global-message').textContent='';setUniverseHeading(name);q('#description').textContent=name==='Fun'&&session.features?.menuOnly?'':descriptions[name];q('#feedback').textContent='';setPeopleAddActions(name==='Collaborateurs'&&session.user.role==='admin');q('#content').replaceChildren(node('div','Chargement…','empty'));
   try{if(name==='Collaborateurs'){people=await loadPeopleDirectory();if(currentUniverse===name)renderPeople();}else if(name==='Actualités'){const userId=session.user.id,module=await import('/news.js?v=20261203-message-actions');if(currentUniverse===name)await module.renderNews({container:q('#content'),api,isAdmin:session.user.role==='admin',isCurrent:()=>viewRequest===universeViewRequest&&currentUniverse===name&&session?.user.id===userId,onChanged:()=>void refreshHomeExtras(),onOpenOrders:()=>void openUniverse("Outils d'aide aux commandes"),onOpenMerchandising:month=>{merchandisingReminderMonth=month;void openUniverse("Outils d'aide au merchandising");},onOpenPlanning:week=>{scheduleView='week';scheduleTemplatesView=false;if(week){scheduleWeek=week;scheduleDay=week;}void openUniverse('Emplois du temps');}});}else if(name==='Challenges'){const userId=session.user.id,module=await import('/challenges.js');if(currentUniverse===name)await module.renderChallenges({container:q('#content'),api,isCurrent:()=>viewRequest===universeViewRequest&&currentUniverse===name&&session?.user.id===userId});}else if(name==='Laboratoires'){const userId=session.user.id,module=await import('/laboratories.js?v=20261204-unique-responsibles');if(currentUniverse===name)await module.renderLaboratories({container:q('#content'),api,enableImport:session.features?.menuOnly&&session.user.role==='admin',isCurrent:()=>viewRequest===universeViewRequest&&currentUniverse===name&&session?.user.id===userId});}else if(name==='Ressources humaines'){const userId=session.user.id,module=await import('/hr-documents.js');if(currentUniverse===name)await module.renderHRDocuments({container:q('#content'),heading:q('#detail .top'),api,isAdmin:session.user.role==='admin',isCurrent:()=>viewRequest===universeViewRequest&&currentUniverse===name&&session?.user.id===userId});}else if(name==="Outils d'aide aux commandes"){const userId=session.user.id,module=await import('/order-planning.js');if(currentUniverse===name)await module.renderOrderPlanning({container:q('#content'),api,canEdit:canEditUniverse(name),isCurrent:()=>viewRequest===universeViewRequest&&currentUniverse===name&&session?.user.id===userId});}else if(name==="Outils d'aide au merchandising"){const userId=session.user.id,module=await import('/merchandising.js?v=20261029-v12-scalingo');if(currentUniverse===name)await module.renderMerchandisingHub({container:q('#content'),api,initialMonth:menuRoot?null:merchandisingReminderMonth||'2026-11',isCurrent:()=>viewRequest===universeViewRequest&&currentUniverse===name&&session?.user.id===userId});merchandisingReminderMonth=null;}else if(name==="Outils d'aide à la démarche qualité"){const module=await import("/quality.js");if(currentUniverse===name)module.renderQuality({container:q("#content"),api,canAccessProcedures:tileAllowed('Procédures'),onOpenProcedures:()=>void openUniverse('Procédures'),isCurrent:()=>viewRequest===universeViewRequest&&currentUniverse===name});}else if(name==='Outils de calculs rapides'){const module=await import('/promoflash.js');if(currentUniverse===name)module.renderPromoFlash({container:q('#content'),api,isAdmin:session.user.role==='admin'});}else if(name==='Procédures'){const module=await import('/procedures.js');if(currentUniverse===name)await module.renderProcedures({container:q('#content'),api,canEdit:canEditUniverse('Procédures')});}else if(name==='Formations'){const module=await import('/training-documents.js');if(currentUniverse===name)await module.renderTrainingDocuments({container:q('#content'),api,canEdit:canEditUniverse('Formations'),isCurrent:()=>currentUniverse===name&&!!session});}else if(name==='Contacts utiles'){const module=await import('/contacts.js');if(currentUniverse===name)await module.renderContacts({container:q('#content'),api,isAdmin:session.user.role==='admin'});}else if(name==='Emplois du temps')await renderSchedule();else if(name==='Fun')await renderMusic();else if(name==='Agenda'){calendarDay=parisDay();calendarQuery='';await renderCalendar();}else{await api('/api/universes/'+encodeURIComponent(name));if(currentUniverse===name)q('#content').replaceChildren(node('div','Cet espace est prêt à accueillir vos informations. Aucun contenu ajouté pour le moment.','empty'));}}catch(e){if(currentUniverse===name)q('#content').replaceChildren(node('div',e.message,'empty'));}
-  if(currentUniverse===name&&!(name==='Laboratoires'&&session?.features?.menuOnly))void renderPublications(name);
+  if(currentUniverse===name&&!(['Laboratoires','Fun'].includes(name)&&session?.features?.menuOnly))void renderPublications(name);
 }
 function button(label,action,cls='btn small'){const b=node('button',label,cls);b.type='button';b.onclick=action;return b;}
 const collaboratorJobIcons={
@@ -726,6 +726,7 @@ q('#tile-order-save').onclick=()=>{
 };
 
 async function renderMusic(){
+  const compact=session.features?.menuOnly===true;
   let tracks=await api('/api/music');if(currentUniverse!=='Fun')return;
   const selectedTracks=new Set();
   const isMusicAdmin=session.user.role==='admin',editable=canEditUniverse('Fun'),content=q('#content');content.replaceChildren();
@@ -736,8 +737,8 @@ async function renderMusic(){
   const artistField=node('div'),titleField=node('div');artistField.append(artistLabel,artist);titleField.append(titleLabel,title);
   const submit=node('button','Ajouter à la sélection','btn primary');submit.type='submit';
   const message=node('p','','music-feedback');message.setAttribute('role','status');
-  form.append(artistField,titleField,submit);content.append(intro);if(editable)content.append(form);else content.append(node('p','Vous consultez la sélection musicale. L’ajout de titres nécessite un droit de modification. La suppression est réservée aux administrateurs.','field-note'));content.append(message);
-  content.append(node('p','La sélection musicale est partagée par l’équipe. L’administrateur peut importer une liste CSV, exporter les titres cochés et préparer leur transfert vers Deezer avec TuneMyMusic.','status-line'));
+  form.append(artistField,titleField,submit);if(!compact)content.append(intro);if(editable)content.append(form);else content.append(node('p','Vous consultez la sélection musicale. L’ajout de titres nécessite un droit de modification. La suppression est réservée aux administrateurs.','field-note'));content.append(message);
+  if(!compact)content.append(node('p','La sélection musicale est partagée par l’équipe. L’administrateur peut importer une liste CSV, exporter les titres cochés et préparer leur transfert vers Deezer avec TuneMyMusic.','status-line'));
   const toolbar=node('div','','music-toolbar'),searchLabel=node('label','Retrouver un morceau'),search=node('input');search.type='search';search.id='music-search';search.placeholder='Artiste ou titre…';searchLabel.htmlFor=search.id;toolbar.append(searchLabel,search);
   const list=node('div','','music-list');list.setAttribute('role','list');const count=node('p','','status-line'),more=button('Afficher davantage',()=>{limit+=40;display();});let limit=40;
 
@@ -749,7 +750,7 @@ async function renderMusic(){
   const csvExport=button('Exporter les titres sélectionnés en CSV',()=>downloadMusicCSV(),'btn primary');
   const tuneTransfer=button('CSV vers TuneMyMusic / Deezer',async()=>{if(exportingCSV||!selectedTracks.size)return;window.open('https://www.tunemymusic.com/fr/transfer/csv-to-deezer','_blank','noopener,noreferrer');if(await downloadMusicCSV())message.textContent='CSV téléchargé. Dans TuneMyMusic, importez Playlist_PortailPlus_Trevoux.csv puis connectez Deezer pour terminer le transfert.';},'btn primary');
   const tuneLink=node('a','Ouvrir TuneMyMusic','btn small');tuneLink.href='https://www.tunemymusic.com/fr/transfer/csv-to-deezer';tuneLink.target='_blank';tuneLink.rel='noopener noreferrer';
-  const adminPanel=node('details','','calendar-tools music-admin-panel admin-menu'),adminActions=node('div','','music-admin-actions');adminPanel.append(node('summary','Administration'),node('p','Importez une liste ou cochez les titres à exporter / ajouter à la playlist équipe.','field-note'),adminActions);adminActions.append(csvExport,tuneTransfer,tuneLink);adminPanel.append(node('p','TuneMyMusic : le bouton télécharge le CSV et ouvre le service. Chargez ensuite ce fichier dans TuneMyMusic et connectez votre compte Deezer.','field-note'));
+  const adminPanel=node(compact?'dialog':'details','',compact?'people-administration-dialog':'calendar-tools music-admin-panel admin-menu'),adminActions=node('div','','music-admin-actions');if(compact){const header=node('header');header.append(node('h2','Administration'),button('Fermer',()=>adminPanel.close()));adminPanel.setAttribute('aria-label','Administration');adminPanel.append(header,adminActions);}else adminPanel.append(node('summary','Administration'),node('p','Importez une liste ou cochez les titres à exporter / ajouter à la playlist équipe.','field-note'),adminActions);adminActions.append(csvExport);if(!compact)adminActions.append(tuneTransfer,tuneLink);if(!compact)adminPanel.append(node('p','TuneMyMusic : le bouton télécharge le CSV et ouvre le service. Chargez ensuite ce fichier dans TuneMyMusic et connectez votre compte Deezer.','field-note'));
   const deleteSelected=button('Supprimer les titres sélectionnés',async()=>{
     const ids=tracks.filter(t=>selectedTracks.has(t.id)).map(t=>t.id);
     if(!ids.length||deletingTracks||exportingCSV)return;
@@ -763,7 +764,7 @@ async function renderMusic(){
     }catch(error){if(currentUniverse==='Fun')message.textContent=error.message;}
     finally{deletingTracks=false;updateSelection();}
   },'btn danger');
-  adminActions.append(deleteSelected);
+  if(!compact)adminActions.append(deleteSelected);
   const selectionCount=node('span','','status-line');selectionCount.setAttribute('role','status');
   function updateSelection(){
     const total=tracks.filter(t=>selectedTracks.has(t.id)).length;
@@ -777,9 +778,18 @@ async function renderMusic(){
   const selectAll=button('Tout cocher',()=>{filteredTracks().forEach(t=>selectedTracks.add(t.id));display();});
   const selectNone=button('Tout décocher',()=>{selectedTracks.clear();display();});
   const selectionTools=node('div','','music-selection-tools');selectionTools.append(selectAll,selectNone,node('span','« Tout cocher » sélectionne tous les résultats de la recherche, y compris les lignes non affichées.','field-note'));
-  adminPanel.append(selectionTools);
+  if(!compact)adminPanel.append(selectionTools);
   const actions=node('div','','agenda-navigation');actions.append(selectionCount);
-  if(isMusicAdmin)content.prepend(adminPanel);content.append(actions,toolbar,count,list,more);
+  if(isMusicAdmin){
+    if(compact){
+      const trigger=button('Administration',()=>{adminPanel.append(message);adminPanel.showModal();},'btn admin-menu-trigger');
+      trigger.setAttribute('aria-haspopup','dialog');
+      adminPanel.addEventListener('close',()=>{if(adminPanel.parentNode===content)content.insertBefore(message,adminPanel);});
+      actions.append(trigger,selectionTools);
+    }
+    content.prepend(adminPanel);
+  }
+  content.append(actions,toolbar,count,list,more);
   if(session.user.role==='admin'){
     const importPanel=node('details','','calendar-tools');importPanel.open=!tracks.length;importPanel.append(node('summary','Importer des morceaux (CSV)'),node('p','Choisissez votre CSV, puis cliquez sur « Importer dans le portail ». Les morceaux déjà présents sont ignorés.','field-note'));
     const label=node('label','Fichier CSV avec les colonnes Artist et Title'),file=node('input');file.type='file';file.accept='.csv,text/csv';file.id='music-csv-import';label.htmlFor=file.id;

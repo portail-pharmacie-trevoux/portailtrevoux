@@ -133,7 +133,8 @@ export async function createScalingoProductionApp(db,env,adapters={}){
    const laboratoryWrite=['POST /api/laboratories','POST /api/laboratories/import'].includes(request)||
     (['PUT','DELETE'].includes(req.method)&&/^\/api\/laboratories\/[1-9]\d*$/.test(path))||
     (['POST','DELETE'].includes(req.method)&&/^\/api\/laboratories\/[1-9]\d*\/logo$/.test(path));
-   if(!laboratoryRead&&!laboratoryWrite&&!economicIndicators&&!newsRead&&!newsWrite&&!invitationRoute&&!invitationMailRoute&&!sessionRoute&&!pageOrAsset&&!calendarConnection&&!personalAgenda&&!merchandisingReview&&!freshDirectoryRoute(req))return res.status(503).json({error:'Seul le menu principal est disponible pour le moment.'});
+   const musicRoute=['GET /api/music','HEAD /api/music','POST /api/music','POST /api/music/import','POST /api/music/export.csv'].includes(request);
+   if(!musicRoute&&!laboratoryRead&&!laboratoryWrite&&!economicIndicators&&!newsRead&&!newsWrite&&!invitationRoute&&!invitationMailRoute&&!sessionRoute&&!pageOrAsset&&!calendarConnection&&!personalAgenda&&!merchandisingReview&&!freshDirectoryRoute(req))return res.status(503).json({error:'Seul le menu principal est disponible pour le moment.'});
   }
   if(req.path.startsWith('/staging-')||req.path.startsWith('/api/staging-')||req.path==='/api/collaborateurs/import')return res.status(403).json({error:'Outil de préparation indisponible en production.'});
   const p=req.path,cap=config.capabilities;
