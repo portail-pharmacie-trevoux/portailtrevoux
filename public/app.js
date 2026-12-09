@@ -740,8 +740,10 @@ async function renderMusic(){
   form.append(artistField,titleField,submit);if(!compact)content.append(intro);if(compact||editable)content.append(form);else content.append(node('p','Vous consultez la sélection musicale. L’ajout de titres nécessite un droit de modification. La suppression est réservée aux administrateurs.','field-note'));content.append(message);
   if(compact){
     form.hidden=true;
+    form.classList.add('hidden');
     const propose=button('Proposer un morceau',()=>{
       form.hidden=!form.hidden;
+      form.classList.toggle('hidden',form.hidden);
       propose.setAttribute('aria-expanded',String(!form.hidden));
       if(!form.hidden)title.focus();
     },'btn primary');
