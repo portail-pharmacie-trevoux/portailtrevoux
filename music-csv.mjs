@@ -6,7 +6,7 @@ export function registerMusicCSV({app,db,auth,ready,admin,csrf,fail}){
  app.post('/api/music/delete-selected',auth,ready,admin,csrf,async(req,res)=>{
   const ids=req.body?.ids;
   if(!Array.isArray(ids)||!ids.length||ids.length>5000||ids.some(id=>!Number.isSafeInteger(id)||id<1||id>2147483647))throw fail(400,'Sélectionnez entre 1 et 5 000 titres.');
-  const result=await db.query('DELETE FROM music_tracks WHERE id=ANY($1::int[]) RETURNING id',[[...new Set(ids)]]);
+  const result=await db.query("DELETE FROM music_tracks WHERE id=ANY($1::int[]) AND source<>'proposal' RETURNING id",[[...new Set(ids)]]);
   res.json({ids:result.rows.map(row=>row.id)});
  });
  app.post('/api/music/export.csv',auth,ready,admin,csrf,async(req,res)=>{

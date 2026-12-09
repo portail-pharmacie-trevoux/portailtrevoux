@@ -738,6 +738,7 @@ async function renderMusic(){
   const submit=node('button',compact?'Envoyer la proposition':'Ajouter à la sélection','btn primary');submit.type='submit';
   const message=node('p','','music-feedback');message.setAttribute('role','status');
   form.append(artistField,titleField,submit);if(!compact)content.append(intro);if(compact||editable)content.append(form);else content.append(node('p','Vous consultez la sélection musicale. L’ajout de titres nécessite un droit de modification. La suppression est réservée aux administrateurs.','field-note'));content.append(message);
+  const musicHeader=node('div','','lab-toolbar');
   if(compact){
     form.hidden=true;
     form.classList.add('hidden');
@@ -748,7 +749,8 @@ async function renderMusic(){
       if(!form.hidden)title.focus();
     },'btn primary');
     propose.setAttribute('aria-expanded','false');
-    form.before(propose);
+    musicHeader.append(propose);
+    form.before(musicHeader);
   }
   if(!compact)content.append(node('p','La sélection musicale est partagée par l’équipe. L’administrateur peut importer une liste CSV, exporter les titres cochés et préparer leur transfert vers Deezer avec TuneMyMusic.','status-line'));
   const toolbar=node('div','','music-toolbar'),searchLabel=node('label','Retrouver un morceau'),search=node('input');search.type='search';search.id='music-search';search.placeholder='Artiste ou titre…';searchLabel.htmlFor=search.id;toolbar.append(searchLabel,search);
@@ -763,7 +765,7 @@ async function renderMusic(){
   const tuneTransfer=button('CSV vers TuneMyMusic / Deezer',async()=>{if(exportingCSV||!selectedTracks.size)return;window.open('https://www.tunemymusic.com/fr/transfer/csv-to-deezer','_blank','noopener,noreferrer');if(await downloadMusicCSV())message.textContent='CSV téléchargé. Dans TuneMyMusic, importez Playlist_PortailPlus_Trevoux.csv puis connectez Deezer pour terminer le transfert.';},'btn primary');
   const tuneLink=node('a','Ouvrir TuneMyMusic','btn small');tuneLink.href='https://www.tunemymusic.com/fr/transfer/csv-to-deezer';tuneLink.target='_blank';tuneLink.rel='noopener noreferrer';
   const adminPanel=node(compact?'dialog':'details','',compact?'people-administration-dialog':'calendar-tools music-admin-panel admin-menu'),adminActions=node('div','','music-admin-actions');if(compact){const header=node('header');header.append(node('h2','Administration'),button('Fermer',()=>adminPanel.close()));adminPanel.setAttribute('aria-label','Administration');adminPanel.append(header,adminActions);}else adminPanel.append(node('summary','Administration'),node('p','Importez une liste ou cochez les titres à exporter / ajouter à la playlist équipe.','field-note'),adminActions);adminActions.append(csvExport);if(!compact)adminActions.append(tuneTransfer,tuneLink);if(!compact)adminPanel.append(node('p','TuneMyMusic : le bouton télécharge le CSV et ouvre le service. Chargez ensuite ce fichier dans TuneMyMusic et connectez votre compte Deezer.','field-note'));
-  const deleteSelected=button('Supprimer les titres sélectionnés',async()=>{
+  const deleteSelected=button(compact?'Supprimer titres':'Supprimer les titres sélectionnés',async()=>{
     const ids=tracks.filter(t=>selectedTracks.has(t.id)).map(t=>t.id);
     if(!ids.length||deletingTracks||exportingCSV)return;
     if(!confirm('Supprimer définitivement les '+ids.length+' titre(s) sélectionné(s) de la liste partagée, y compris ceux masqués par la recherche ?'))return;
@@ -776,7 +778,7 @@ async function renderMusic(){
     }catch(error){if(currentUniverse==='Fun')message.textContent=error.message;}
     finally{deletingTracks=false;updateSelection();}
   },'btn danger');
-  if(!compact)adminActions.append(deleteSelected);
+  adminActions.append(deleteSelected);
   const selectionCount=node('span','','status-line');selectionCount.setAttribute('role','status');
   function updateSelection(){
     const total=tracks.filter(t=>selectedTracks.has(t.id)).length;
@@ -790,14 +792,14 @@ async function renderMusic(){
   const selectAll=button('Tout cocher',()=>{filteredTracks().filter(t=>t.source!=='proposal').forEach(t=>selectedTracks.add(t.id));display();});
   const selectNone=button('Tout décocher',()=>{selectedTracks.clear();display();});
   const selectionTools=node('div','','music-selection-tools');selectionTools.append(selectAll,selectNone,node('span','« Tout cocher » sélectionne tous les résultats de la recherche, y compris les lignes non affichées.','field-note'));
-  if(!compact)adminPanel.append(selectionTools);
+  adminPanel.append(selectionTools);
   const actions=node('div','','agenda-navigation');actions.append(selectionCount);
   if(isMusicAdmin){
     if(compact){
       const trigger=button('Administration',()=>{adminPanel.append(message);adminPanel.showModal();},'btn admin-menu-trigger');
       trigger.setAttribute('aria-haspopup','dialog');
       adminPanel.addEventListener('close',()=>{if(adminPanel.parentNode===content)content.insertBefore(message,adminPanel);});
-      actions.append(trigger,selectionTools);
+      musicHeader.append(trigger);
     }
     content.prepend(adminPanel);
   }
