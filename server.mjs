@@ -1,3 +1,4 @@
+import {registerNewsPolls} from './news-polls.mjs';
 import {createWebProductSearch} from './merchandising-web-identity.mjs';
 import {registerTrainingAttestationImport} from './training-attestation-import.mjs';
 import {registerMessageAutomationAdmin} from './message-automation-admin.mjs';
@@ -109,6 +110,7 @@ export function createApp(db,config) {
   registerOrderPlanning({app,db,auth,ready,csrf,viewUniverse,editUniverse,fail,secret});
   registerMessageAutomationAdmin({app,db,auth,ready,admin,csrf,fail});
   registerNews({app,db,auth,ready,csrf,viewUniverse,fail,uploadParser:express.json({limit:'15mb'})});
+  registerNewsPolls({app,db,auth,ready,csrf,viewUniverse,fail});
   const youtrust=config.youtrustClient||createYoutrust({getSetting,setSetting,deleteSetting:key=>db.query('DELETE FROM settings WHERE key=$1',[key]),secret,origin,fail,config,fetchImpl:config.youtrustFetch});
   registerHRDocuments({app,db,auth,ready,admin,csrf,viewUniverse,fail,secret,publish,uploadParser:express.json({limit:'15mb'}),youtrust});
   const allowedPublications=user=>universes.filter(name=>!['Collaborateurs','Actualités'].includes(name)&&canAccess(user,name));
@@ -395,5 +397,6 @@ if(process.argv[1]===fileURLToPath(import.meta.url)){
   const timer=setInterval(tick,15*60000);void tick();
   process.on('SIGTERM',()=>{clearInterval(timer);server.close(()=>db.end());});
 }
+
 
 

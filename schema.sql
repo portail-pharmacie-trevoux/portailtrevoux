@@ -655,3 +655,7 @@ CREATE INDEX IF NOT EXISTS merchandising_promotion_documents_promotion ON mercha
 
 
 ALTER TABLE temperature_comments ADD COLUMN IF NOT EXISTS assessment TEXT;
+
+
+CREATE TABLE IF NOT EXISTS news_polls(message_id INTEGER PRIMARY KEY REFERENCES team_messages(id) ON DELETE CASCADE,question TEXT NOT NULL,slots JSONB NOT NULL);
+CREATE TABLE IF NOT EXISTS news_poll_votes(message_id INTEGER NOT NULL REFERENCES news_polls(message_id) ON DELETE CASCADE,user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,choices JSONB NOT NULL DEFAULT '[]',updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),PRIMARY KEY(message_id,user_id));

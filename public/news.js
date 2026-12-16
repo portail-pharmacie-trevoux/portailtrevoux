@@ -116,4 +116,6 @@ export async function renderNews({container,api,isAdmin=false,isCurrent=()=>true
   layout.append(compose,inbox);container.replaceChildren(note,layout);
   if(isAdmin){const toolbar=node('div','','news-automation-toolbar universe-toolbar'),admin=node('details','','admin-menu news-automation-menu'),summary=node('summary','Administration'),body=node('div');admin.append(summary,body);toolbar.append(admin);container.prepend(toolbar);let loaded=false;admin.ontoggle=async()=>{if(!admin.open||loaded)return;loaded=true;body.textContent='Chargement des programmations…';try{if(!document.querySelector('link[href="/news-automations.css"]')){const css=document.createElement('link');css.rel='stylesheet';css.href='/news-automations.css';document.head.append(css);}const module=await import('/news-automations.js');if(isCurrent())await module.renderNewsAutomations({container:body,api,isCurrent});}catch(error){body.textContent=error.message;loaded=false;}};}
   redraw();
+  const pollArea=node('div');container.insertBefore(pollArea,layout);void import('./news-polls.js').then(m=>{if(isCurrent())return m.renderNewsPolls({container:pollArea,api,recipients,isCurrent,onChanged});}).catch(e=>{if(isCurrent())pollArea.textContent='Sondages indisponibles : '+e.message;});
 }
+
