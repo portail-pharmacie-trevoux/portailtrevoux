@@ -33,18 +33,28 @@ export async function renderEconomicIndicators({container,api,isAdmin,isCurrent}
     rolling.replaceChildren();
     if(!rows.length)return;
     const end=rows.reduce((latest,report)=>report.month>latest?report.month:latest,rows[0].month);
-    const windows=[6,12].map(length=>{
+    const summarize=(length,end)=>{
       const start=offset(end,1-length);
       const reports=rows.filter(report=>report.month>=start&&report.month<=end);
       const rates=new Map();
       for(const report of reports){
         for(const {rate,cents} of report.rates)rates.set(rate,(rates.get(rate)??0)+cents);
       }
-      return {length,start,reports,rates};
+      return {length,start,end,reports,rates};
+    };
+    const windows=[summarize(6,end),summarize(6,offset(end,-12)),summarize(12,end)];
+    const comparable=windows.slice(0,2).every(window=>window.reports.length===6);
+    const amounts=values=>values.map((value,index)=>{
+      if(value===undefined)return '—';
+      const amount=format.format(value/100);
+      if(index!==1||!comparable)return amount;
+      const delta=(values[0]??0)-value;
+      const signedAmount=(delta>0?'+':'')+format.format(delta/100);
+      return amount+' · '+signedAmount+(value?' ('+percent.format(delta/Math.abs(value))+')':'');
     });
     const table=element('table');
     const header=table.createTHead().insertRow();
-    for(const label of ['CA HT cumulé','6 mois glissants','12 mois glissants','12 mois / année 2025']){
+    for(const label of ['CA HT cumulé','6 mois glissants','Mêmes 6 mois N−1 · écart','12 mois glissants','12 mois / année 2025']){
       const cell=element('th',label);cell.scope='col';header.append(cell);
     }
     const body=table.createTBody();
@@ -64,20 +74,21 @@ export async function renderEconomicIndicators({container,api,isAdmin,isCurrent}
       bar.setAttribute('aria-label',label+' : '+detail);
       progressCell.append(bar,element('div',detail));
     }
-    add('Période',windows.map(window=>monthName(window.start)+' – '+monthName(end)));
+    add('Période',windows.map(window=>monthName(window.start)+' – '+monthName(window.end)));
     add('Mois publiés',windows.map(({length,reports})=>reports.length+' / '+length));
     const totals=windows.map(({reports})=>reports.reduce((sum,report)=>sum+total(report),0));
-    add('Total officine',totals.map(value=>format.format(value/100)),annualReference?[totals[1],total(annualReference)]:null);
+    add('Total officine',amounts(totals.map((value,index)=>windows[index].reports.length?value:undefined)),annualReference?[totals[2],total(annualReference)]:null);
     const rates=new Set(windows.flatMap(window=>[...window.rates.keys()]));
     for(const rate of [...rates].sort((a,b)=>a-b)){
       const label=new Intl.NumberFormat('fr-FR').format(rate/100);
       const reference=annualReference?.rates.find(row=>row.rate===rate);
-      const current=windows[1].rates.get(rate);
-      add('TVA '+label+' %',windows.map(window=>window.rates.has(rate)?format.format(window.rates.get(rate)/100):'—'),reference&&current!==undefined?[current,reference.cents]:null);
+      const current=windows[2].rates.get(rate);
+      add('TVA '+label+' %',amounts(windows.map(window=>window.reports.length?window.rates.get(rate)??0:undefined)),reference&&current!==undefined?[current,reference.cents]:null);
     }
     const wrapper=element('div');
     wrapper.style.overflowX='auto';wrapper.append(table);
     rolling.append(wrapper);
+    if(!comparable)rolling.append(element('p','L’écart sur 6 mois s’affiche lorsque les deux périodes comptent 6 mois publiés.'));
     if(!annualReference)rolling.append(element('p','Référence annuelle 2025 à renseigner dans Administration.'));
     if(windows.some(({length,reports})=>reports.length<length)){
       rolling.append(element('p','Les cumuls portent sur les mois publiés. Les mois manquants sont exclus.'));
