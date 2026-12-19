@@ -44,46 +44,51 @@ export async function renderEconomicIndicators({container,api,isAdmin,isCurrent}
     };
     const windows=[summarize(6,end),summarize(6,offset(end,-12)),summarize(12,end)];
     const comparable=windows.slice(0,2).every(window=>window.reports.length===6);
-    const amounts=values=>values.map((value,index)=>{
-      if(value===undefined)return '—';
-      const amount=format.format(value/100);
-      if(index!==1||!comparable)return amount;
-      const delta=(values[0]??0)-value;
-      const signedAmount=(delta>0?'+':'')+format.format(delta/100);
-      return amount+' · '+signedAmount+(value?' ('+percent.format(delta/Math.abs(value))+')':'');
-    });
     const table=element('table');
     const header=table.createTHead().insertRow();
-    for(const label of ['CA HT cumulé','6 mois glissants','Mêmes 6 mois N−1 · écart','12 mois glissants','12 mois / année 2025']){
+    for(const label of ['CA HT cumulé','6 mois glissants','6 mois / mêmes mois N−1','12 mois glissants','12 mois / année 2025']){
       const cell=element('th',label);cell.scope='col';header.append(cell);
     }
     const body=table.createTBody();
-    function add(label,values,baseline=null){
+    function comparisonCell(label,baseline){
+      const cell=element('td');
+      if(!baseline){cell.textContent='—';return cell;}
+      const [current,reference]=baseline;
+      if(reference>0){
+        const ratio=current/reference;
+        const bar=element('progress');
+        bar.max=1;bar.value=Math.max(0,Math.min(1,ratio));
+        bar.style.accentColor='#0b7967';
+        const detail=percent.format(ratio).replace(/^\+/,'')+' · sur '+format.format(reference/100);
+        bar.setAttribute('aria-label',label+' : '+detail);
+        cell.append(bar,element('div',detail));
+      }else cell.append(element('div','Référence : '+format.format(reference/100)));
+      const delta=current-reference;
+      cell.append(element('div','Écart '+(delta>0?'+':'')+format.format(delta/100)
+        +(reference?' ('+percent.format(delta/Math.abs(reference))+')':'')));
+      return cell;
+    }
+    const add=(label,values,compare=false)=>{
       const row=body.insertRow(),heading=element('th',label);
       heading.scope='row';row.append(heading);
-      for(const value of values)row.insertCell().textContent=value;
-      const progressCell=row.insertCell();
-      if(baseline===null){progressCell.textContent='—';return;}
-      const [current,reference]=baseline;
-      if(reference<=0){progressCell.textContent='—';return;}
-      const ratio=current/reference;
-      const bar=element('progress');
-      bar.max=1;bar.value=Math.max(0,Math.min(1,ratio));
-      bar.style.accentColor='#0b7967';
-      const detail=percent.format(ratio).replace(/^\+/,'')+' · sur '+format.format(reference/100);
-      bar.setAttribute('aria-label',label+' : '+detail);
-      progressCell.append(bar,element('div',detail));
-    }
-    add('Période',windows.map(window=>monthName(window.start)+' – '+monthName(window.end)));
-    add('Mois publiés',windows.map(({length,reports})=>reports.length+' / '+length));
+      values.forEach((value,index)=>{
+        if(compare&&(index===1||index===3))row.append(comparisonCell(label,value));
+        else row.insertCell().textContent=value;
+      });
+    };
+    add('Période',[...windows.map(window=>monthName(window.start)+' – '+monthName(window.end)),'janvier 2025 – décembre 2025']);
+    add('Mois publiés',[...windows.map(({length,reports})=>reports.length+' / '+length),'—']);
+    const money=(value,window)=>window.reports.length?format.format(value/100):'—';
     const totals=windows.map(({reports})=>reports.reduce((sum,report)=>sum+total(report),0));
-    add('Total officine',amounts(totals.map((value,index)=>windows[index].reports.length?value:undefined)),annualReference?[totals[2],total(annualReference)]:null);
+    add('Total officine',[money(totals[0],windows[0]),comparable?[totals[0],totals[1]]:null,
+      money(totals[2],windows[2]),annualReference?[totals[2],total(annualReference)]:null],true);
     const rates=new Set(windows.flatMap(window=>[...window.rates.keys()]));
     for(const rate of [...rates].sort((a,b)=>a-b)){
       const label=new Intl.NumberFormat('fr-FR').format(rate/100);
       const reference=annualReference?.rates.find(row=>row.rate===rate);
-      const current=windows[2].rates.get(rate);
-      add('TVA '+label+' %',amounts(windows.map(window=>window.reports.length?window.rates.get(rate)??0:undefined)),reference&&current!==undefined?[current,reference.cents]:null);
+      const [current,previous,annual]=windows.map(window=>window.rates.get(rate)??0);
+      add('TVA '+label+' %',[money(current,windows[0]),comparable?[current,previous]:null,
+        money(annual,windows[2]),reference?[annual,reference.cents]:null],true);
     }
     const wrapper=element('div');
     wrapper.style.overflowX='auto';wrapper.append(table);

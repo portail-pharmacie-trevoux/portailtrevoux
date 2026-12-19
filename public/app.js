@@ -257,7 +257,7 @@ async function openUniverse(name,{menuRoot=false}={}){
     q('#content').replaceChildren(indicatorView);
     const isCurrent=()=>indicatorView.isConnected&&currentUniverse===name&&!!session;
     try{
-      const {renderEconomicIndicators}=await import('/economic-indicators.js?v=20261219-six-month-yoy');
+      const {renderEconomicIndicators}=await import('/economic-indicators.js?v=20261219-comparison-bars');
       if(isCurrent())await renderEconomicIndicators({container:indicatorView,api,isAdmin:session.user.role==='admin',isCurrent});
     }catch(error){if(isCurrent())indicatorView.textContent=error.message;}
     return;
