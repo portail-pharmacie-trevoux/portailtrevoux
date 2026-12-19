@@ -42,11 +42,12 @@ export async function renderEconomicIndicators({container,api,isAdmin,isCurrent}
       }
       return {length,start,end,reports,rates};
     };
-    const windows=[summarize(6,end),summarize(6,offset(end,-12)),summarize(12,end)];
+    const windows=[summarize(6,end),summarize(6,offset(end,-12)),summarize(12,end),summarize(12,offset(end,-12))];
     const comparable=windows.slice(0,2).every(window=>window.reports.length===6);
+    const comparableAnnual=windows.slice(2).every(window=>window.reports.length===12);
     const table=element('table');
     const header=table.createTHead().insertRow();
-    for(const label of ['CA HT cumulé','6 mois glissants','6 mois / mêmes mois N−1','12 mois glissants','12 mois / année 2025']){
+    for(const label of ['CA HT cumulé','6 mois glissants','6 mois / mêmes mois N−1','12 mois glissants','12 mois / mêmes mois N−1']){
       const cell=element('th',label);cell.scope='col';header.append(cell);
     }
     const body=table.createTBody();
@@ -76,25 +77,24 @@ export async function renderEconomicIndicators({container,api,isAdmin,isCurrent}
         else row.insertCell().textContent=value;
       });
     };
-    add('Période',[...windows.map(window=>monthName(window.start)+' – '+monthName(window.end)),'janvier 2025 – décembre 2025']);
-    add('Mois publiés',[...windows.map(({length,reports})=>reports.length+' / '+length),'—']);
+    add('Période',windows.map(window=>monthName(window.start)+' – '+monthName(window.end)));
+    add('Mois publiés',windows.map(({length,reports})=>reports.length+' / '+length));
     const money=(value,window)=>window.reports.length?format.format(value/100):'—';
     const totals=windows.map(({reports})=>reports.reduce((sum,report)=>sum+total(report),0));
     add('Total officine',[money(totals[0],windows[0]),comparable?[totals[0],totals[1]]:null,
-      money(totals[2],windows[2]),annualReference?[totals[2],total(annualReference)]:null],true);
+      money(totals[2],windows[2]),comparableAnnual?[totals[2],totals[3]]:null],true);
     const rates=new Set(windows.flatMap(window=>[...window.rates.keys()]));
     for(const rate of [...rates].sort((a,b)=>a-b)){
       const label=new Intl.NumberFormat('fr-FR').format(rate/100);
-      const reference=annualReference?.rates.find(row=>row.rate===rate);
-      const [current,previous,annual]=windows.map(window=>window.rates.get(rate)??0);
+      const [current,previous,annual,previousAnnual]=windows.map(window=>window.rates.get(rate)??0);
       add('TVA '+label+' %',[money(current,windows[0]),comparable?[current,previous]:null,
-        money(annual,windows[2]),reference?[annual,reference.cents]:null],true);
+        money(annual,windows[2]),comparableAnnual?[annual,previousAnnual]:null],true);
     }
     const wrapper=element('div');
     wrapper.style.overflowX='auto';wrapper.append(table);
     rolling.append(wrapper);
     if(!comparable)rolling.append(element('p','L’écart sur 6 mois s’affiche lorsque les deux périodes comptent 6 mois publiés.'));
-    if(!annualReference)rolling.append(element('p','Référence annuelle 2025 à renseigner dans Administration.'));
+    if(!comparableAnnual)rolling.append(element('p','L’écart sur 12 mois s’affiche lorsque les deux périodes comptent 12 mois publiés.'));
     if(windows.some(({length,reports})=>reports.length<length)){
       rolling.append(element('p','Les cumuls portent sur les mois publiés. Les mois manquants sont exclus.'));
     }
