@@ -27,7 +27,7 @@ export async function renderEconomicIndicators({container,api,isAdmin,isCurrent}
   toolbar.append(monthLabel,comparisonLabel);
   const rolling=element('section');
   rolling.setAttribute('aria-label','Chiffre d’affaires HT glissant');
-  let rows=[],annualReference=null;
+  let rows=[],annualReference=null,mdlByMonth={};
   const total=record=>record.rates.reduce((sum,row)=>sum+row.cents,0);
   function drawRolling(){
     rolling.replaceChildren();
@@ -146,11 +146,32 @@ export async function renderEconomicIndicators({container,api,isAdmin,isCurrent}
     add('Total officine',total(current),previous?total(previous):null);
     const rates=new Set([...current.rates,...(previous?.rates||[])].map(row=>row.rate));
     const forRate=(record,rate)=>record?.rates.find(row=>row.rate===rate)?.cents??0;
-    for(const rate of [...rates].sort((a,b)=>a-b))add('TVA '+new Intl.NumberFormat('fr-FR').format(rate/100)+' %',forRate(current,rate),previous?forRate(previous,rate):null);
+    const mdlLabels=['CA total SMR','Génériques','MDL < 0,82 €','0,82 € à 1,91 €','1,91 € à 22,90 €','22,90 € à 150,00 €','150,00 € à 450,00 €','450,00 € à 468,97 €','468,97 € à 1 930,00 €','MDL > 1 930,00 €'];
+    if(mdlByMonth[current.month])rates.add(210);
+    for(const rate of [...rates].sort((a,b)=>a-b)){
+      add('TVA '+new Intl.NumberFormat('fr-FR').format(rate/100)+' %',forRate(current,rate),previous?forRate(previous,rate):null);
+      if(rate!==210||!mdlByMonth[current.month])continue;
+      const disclosure=element('details');
+      disclosure.append(element('summary','Détail MDL · '+monthName(current.month)));
+      const table=element('table');
+      table.setAttribute('aria-label','Détail MDL');
+      const detailBody=table.createTBody();
+      mdlByMonth[current.month].forEach((amount,index)=>{
+        const detailRow=detailBody.insertRow(),label=element('th',mdlLabels[index]);
+        label.scope='row';
+        detailRow.append(label);
+        detailRow.insertCell().textContent=format.format(amount);
+      });
+      disclosure.append(table);
+      const cell=body.insertRow().insertCell();
+      cell.colSpan=5;
+      cell.append(disclosure);
+    }
     const wrapper=element('div');wrapper.style.overflowX='auto';wrapper.append(table);output.append(wrapper);
   }
   async function load(selected){
-    const [data,reference]=await Promise.all([api('/api/economic-indicators'),api('/api/economic-indicators?reference=2025')]);
+    const [data,reference,mdl]=await Promise.all([api('/api/economic-indicators'),api('/api/economic-indicators?reference=2025'),api('/api/economic-indicators?detail=mdl')]);
+    mdlByMonth=mdl;
     annualReference=reference;
     if(!isCurrent())return;
     rows=data;month.replaceChildren(...rows.map(row=>new Option(monthName(row.month),row.month)));

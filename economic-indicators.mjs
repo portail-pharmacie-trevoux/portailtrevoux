@@ -11,6 +11,12 @@ export function registerEconomicIndicators({app,db,auth,ready,admin,csrf,fail,up
     return next(fail(403,'Accès aux indicateurs économiques non autorisé.'));
   };
   app.get('/api/economic-indicators',auth,ready,readAccess,async(req,res)=>{
+    if(req.query.detail==='mdl'){
+      const records=JSON.parse(process.env.PORTAIL_ECONOMIC_MDL_MONTHLY||'{}');
+      const months=Object.entries(records).filter(([month,amounts])=>
+        validMonth(month)&&month>='2026-08'&&Array.isArray(amounts)&&amounts.length===10&&amounts.every(Number.isFinite));
+      return res.set('Cache-Control','private, no-store').json(Object.fromEntries(months));
+    }
     if(req.query.reference==='2025'){
       const {rows}=await db.query('SELECT value FROM settings WHERE key=$1',[annualKey]);
       return res.set('Cache-Control','private, no-store').json(rows[0]?JSON.parse(rows[0].value):null);
