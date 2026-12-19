@@ -25,7 +25,7 @@ export function registerEconomicIndicators({app,db,auth,ready,admin,csrf,fail,up
     const reports=new Map(rows.map(({month,value})=>[month,{month,...JSON.parse(value)}]));
     const openingBalance=JSON.parse(process.env.PORTAIL_ECONOMIC_TURNOVER_2025||'{}');
     for(const [month,amounts] of Object.entries(openingBalance)){
-      if(!/^2025-0[1-9]$/.test(month)||reports.has(month)||!Array.isArray(amounts)||
+      if(!/^2025-(?:0[1-9]|10)$/.test(month)||reports.has(month)||!Array.isArray(amounts)||
         amounts.length!==referenceRates.length||!amounts.every(Number.isSafeInteger))continue;
       const lastDay=new Date(Date.UTC(2025,Number(month.slice(5)),0)).toISOString().slice(0,10);
       reports.set(month,{
