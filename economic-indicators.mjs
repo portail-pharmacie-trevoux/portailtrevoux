@@ -22,7 +22,20 @@ export function registerEconomicIndicators({app,db,auth,ready,admin,csrf,fail,up
       return res.set('Cache-Control','private, no-store').json(rows[0]?JSON.parse(rows[0].value):null);
     }
     const {rows}=await db.query('SELECT substring(key FROM $2::int) AS month,value FROM settings WHERE left(key,$2::int-1)=$1 ORDER BY key DESC',[prefix,prefix.length+1]);
-    res.set('Cache-Control','private, no-store').json(rows.map(({month,value})=>({month,...JSON.parse(value)})));
+    const reports=new Map(rows.map(({month,value})=>[month,{month,...JSON.parse(value)}]));
+    const openingBalance=JSON.parse(process.env.PORTAIL_ECONOMIC_TURNOVER_2025||'{}');
+    for(const [month,amounts] of Object.entries(openingBalance)){
+      if(!/^2025-0[1-9]$/.test(month)||reports.has(month)||!Array.isArray(amounts)||
+        amounts.length!==referenceRates.length||!amounts.every(Number.isSafeInteger))continue;
+      const lastDay=new Date(Date.UTC(2025,Number(month.slice(5)),0)).toISOString().slice(0,10);
+      reports.set(month,{
+        month,
+        rates:referenceRates.map((rate,index)=>({rate,cents:amounts[index]})),
+        period:{from:month+'-01',to:lastDay},
+        includesOpenDays:false
+      });
+    }
+    res.set('Cache-Control','private, no-store').json([...reports.values()].sort((a,b)=>b.month.localeCompare(a.month)));
   });
   app.post('/api/economic-indicators/preview',auth,ready,admin,csrf,uploadParser,async(req,res)=>{
     const {month,fileData}=req.body||{};
