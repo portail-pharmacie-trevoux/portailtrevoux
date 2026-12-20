@@ -268,7 +268,7 @@ async function openUniverse(name,{menuRoot=false}={}){
     const request=++universeViewRequest;
     currentUniverse=name;
     try{
-      const {renderModuleReview}=await import('/module-review.js?v=20261202-templates');
+      const {renderModuleReview}=await import('/module-review.js?v=20261220-meal-ticket');
       if(request!==universeViewRequest||currentUniverse!==name||!session||!renderModuleReview(q('#content'),name,{api,user:session.user,editScheduleDay,paintSchedulePost,scheduleLabels}))return;
       portalNavigation?.setUniverse(name);
       q('#home').classList.add('hidden');

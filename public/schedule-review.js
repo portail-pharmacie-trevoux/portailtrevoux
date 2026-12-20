@@ -89,11 +89,22 @@ export function mountScheduleReview(panels,{api,user,root,editScheduleDay,paintS
           const mine=root.dataset.scheduleScope==='mine';
           const data={...team,posts,presencePeople:team.people,presenceEntries:team.entries,reviewDay:true,onChanged:redraw};
           if(mine){data.people=team.people.filter(person=>person.id===user.id);data.entries=team.entries.filter(entry=>entry.userId===user.id);}
-          const timeline=element('div');output.replaceChildren(timeline);
+          const timeline=element('div');status.textContent='';output.replaceChildren(timeline,status);
           renderScheduleDay({
             container:timeline,data,day,canEdit:user.role==='admin'&&team.canEdit===true,
-            isAdmin:false,userId:user.id,labels:scheduleLabels,paintPost:paintSchedulePost,editDay:editScheduleDay,
-            showMenu:showScheduleMenu,isCurrent:()=>timeline.isConnected&&requestId===currentRequest
+            isAdmin:user.role==='admin',userId:user.id,labels:scheduleLabels,paintPost:paintSchedulePost,editDay:editScheduleDay,
+            showMenu:showScheduleMenu,
+            onMeal:async(person,enabled)=>{
+              await api('/api/schedule/'+monday+'/meal-ticket','POST',{userId:person.id,day,enabled,revision:team.revision});
+              if(timeline.isConnected&&requestId===currentRequest){
+                const scrollTop=timeline.querySelector('.schedule-timeline-scroll')?.scrollTop??0;
+                await redraw();
+                const updated=output.querySelector('.schedule-timeline-scroll');
+                if(updated&&requestId===currentRequest+1)updated.scrollTop=scrollTop;
+              }
+            },
+            onError:error=>{if(timeline.isConnected)status.textContent=error.message;},
+            isCurrent:()=>timeline.isConnected&&requestId===currentRequest
           });
         }catch(error){if(currentRequest===requestId&&root.isConnected)output.replaceChildren(element('p',error.message,'error'));}
       } else if (view.name === 'Semaine') {
