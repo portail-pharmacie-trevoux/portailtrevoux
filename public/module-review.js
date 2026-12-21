@@ -316,76 +316,10 @@ export function renderModuleReview(container, universe, scheduleContext) {
     }
     (scheduleContext?.user.role==='admin'?scopes.lastElementChild:scopes.firstElementChild).onclick();
     root.append(heading,leaveRow,navigation,scopes,content);
-  }else if(universe==="Outils d'aide au merchandising"){
-    const home=element('div');
-    const choices=element('div','','merchandising-hub');
-    const publications=element('section','','publications');
-    publications.setAttribute('aria-label','Nouvelles parutions');
-    const publicationsHeading=element('div','','publications-heading');
-    publicationsHeading.append(element('h3','✉ Nouvelles parutions'));
-    publications.append(publicationsHeading,element('p','Les nouvelles publications de cet univers apparaîtront ici.','field-note'));
-    home.append(element('p','Choisissez l’organisation des zones ou l’analyse de leurs résultats.','field-note'),choices,publications);
-
-    const back=element('button','← Retour au merchandising','btn');
-    back.type='button';
-    back.classList.add('hidden');
-    const workspace=element('div');
-    workspace.hidden=true;
-    workspace.append(heading,navigation,content);
-    const documents=element('section');
-    documents.hidden=true;
-    const documentTitle=element('h3','Charte graphique et affiches promotionnelles');
-    const labelButton=element('button','Créer une étiquette promo','btn primary');
-    labelButton.type='button';
-    const editorArea=element('div');
-    const status=element('p','','status-line');
-    status.setAttribute('role','status');
-    labelButton.onclick=async()=>{
-      labelButton.disabled=true;
-      status.textContent='';
-      try{
-        const {renderPromotionLabel}=await import('/promotion-label-editor.js?v=20261027-14x13');
-        if(root.isConnected)renderPromotionLabel({container:editorArea});
-      }catch{
-        status.textContent='L’éditeur est momentanément indisponible.';
-      }finally{
-        labelButton.disabled=false;
-      }
-    };
-    documents.append(documentTitle,labelButton,status,editorArea);
-    back.onclick=()=>{
-      home.hidden=false;
-      back.classList.add('hidden');
-      workspace.hidden=true;
-      documents.hidden=true;
-      choices.querySelectorAll('button')[openedCard]?.focus();
-    };
-    const cards=[
-      ['Organisation de l’espace de vente','Plan, consignes, opérations mensuelles et laboratoires.','Plan des zones'],
-      ['Suivi d’impact des mises en avant','Comparer les ventes avant et pendant une mise en avant.','Suivi de l’impact'],
-      ['Charte graphique et affiches promotionnelles','Documents et création d’étiquettes promotionnelles.']
-    ];
-    let openedCard;
-    cards.forEach(([title,description,panelName],index)=>{
-      const card=element('button','','merchandising-hub-card');
-      card.type='button';
-      card.append(element('strong',title),element('span',description));
-      card.onclick=()=>{
-        openedCard=index;
-        home.hidden=true;
-        back.classList.remove('hidden');
-        workspace.hidden=!panelName;
-        documents.hidden=Boolean(panelName);
-        if(panelName)select(panels.find(entry=>entry.name===panelName));
-        back.focus();
-      };
-      choices.append(card);
-    });
-    root.append(home,back,workspace,documents);
   }else root.append(heading,navigation,content);
   container.replaceChildren(root);
   if (universe === "Outils d'aide au merchandising") {
-    void import('/merchandising-review.js?v=20261221-sale-floor').then(({mountMerchandisingReview}) => mountMerchandisingReview(panels, select)).catch(() => {
+    void import('/merchandising-review.js').then(({mountMerchandisingReview}) => mountMerchandisingReview(panels, select)).catch(() => {
       panels[0].panel.append(element('p', 'Le plan est momentanément indisponible.', 'status-line'));
     });
   }
