@@ -268,14 +268,14 @@ async function openUniverse(name,{menuRoot=false}={}){
     const request=++universeViewRequest;
     currentUniverse=name;
     try{
-      const {renderModuleReview}=await import('/module-review.js?v=20261220-meal-ticket');
+      const {renderModuleReview}=await import('/module-review.js?v=20261221-merchandising-hub');
       if(request!==universeViewRequest||currentUniverse!==name||!session||!renderModuleReview(q('#content'),name,{api,user:session.user,editScheduleDay,paintSchedulePost,scheduleLabels}))return;
       portalNavigation?.setUniverse(name);
       q('#home').classList.add('hidden');
       q('#detail').classList.remove('hidden');
       q('#global-message').textContent='';
       q('#feedback').textContent='';
-      q('#description').textContent='';
+      q('#description').textContent=name==="Outils d'aide au merchandising"?'Organisation de l’espace de vente.':'';
       setPeopleAddActions(false);
       setUniverseHeading(name);
     }catch(error){if(currentUniverse===name&&session)q('#global-message').textContent=error.message;}
