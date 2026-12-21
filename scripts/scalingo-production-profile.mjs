@@ -122,6 +122,15 @@ export async function createScalingoProductionApp(db,env,adapters={}){
    const calendarConnection=config.capabilities.calendar&&(['POST /api/google/verify-calendar','POST /api/google/connect'].includes(request)||calendarCallback);
    const personalAgenda=config.capabilities.calendar&&(['GET /api/calendar','HEAD /api/calendar','GET /api/calendar/task-recipients','POST /api/calendar/tasks','POST /api/calendar/reminders'].includes(request)||(req.method==='PATCH'&&/^\/api\/calendar\/tasks\/[1-9]\d*\/completion$/.test(path)));
    const merchandisingReview=['GET','HEAD'].includes(req.method)&&['/api/review/merchandising/zones','/api/review/merchandising/plan','/api/review/merchandising/template.xlsx'].includes(path);
+   const merchPath=path.slice('/api/merchandising'.length);
+   const merchandisingRoute=(path==='/api/merchandising'||path.startsWith('/api/merchandising/'))&&(
+    (['GET','HEAD'].includes(req.method)&&/^(?:|\/(?:plan|export\.xlsx|impact(?:\/products\/\d{13}(?:\/(?:name|photo))?)?|documents(?:\/[1-9]\d*\/file)?|promotions(?:\/[1-9]\d*\/documents(?:\/[1-9]\d*\/file)?)?))$/.test(merchPath))||
+    (req.method==='POST'&&/^\/(?:promotions(?:\/[1-9]\d*\/documents)?|documents\/import)$/.test(merchPath))||
+    (req.method==='PUT'&&/^\/(?:[1-9]\d*(?:\/months\/20\d{2}-(?:0[1-9]|1[0-2])\/validation)?|impact(?:\/products\/\d{13}\/name)?|documents\/[1-9]\d*|promotions\/[1-9]\d*(?:\/assignment)?)$/.test(merchPath))||
+    (req.method==='DELETE'&&/^\/(?:[1-9]\d*\/months\/20\d{2}-(?:0[1-9]|1[0-2])|documents\/[1-9]\d*|promotions\/[1-9]\d*(?:\/documents\/[1-9]\d*)?)$/.test(merchPath))
+   );
+   const merchPublications='/api/publications/'+encodeURIComponent("Outils d'aide au merchandising").toLowerCase();
+   const merchandisingPublications=(['GET','HEAD'].includes(req.method)&&path===merchPublications)||(req.method==='POST'&&path===merchPublications+'/read');
    const invitationRoute=config.invitationSendingEnabled&&['POST /api/invitations/check','POST /api/invitations/accept'].includes(request);
    const invitationMailRoute=config.capabilities.mailOAuth&&(
     ['GET /api/mail/status','HEAD /api/mail/status','GET /api/integrations/google-health','POST /api/mail/connect','POST /api/mail/disconnect'].includes(request)||
@@ -135,7 +144,7 @@ export async function createScalingoProductionApp(db,env,adapters={}){
     (['PUT','DELETE'].includes(req.method)&&/^\/api\/laboratories\/[1-9]\d*$/.test(path))||
     (['POST','DELETE'].includes(req.method)&&/^\/api\/laboratories\/[1-9]\d*\/logo$/.test(path));
    const musicRoute=['GET /api/music','HEAD /api/music','POST /api/music/proposals','POST /api/music/import','POST /api/music/export.csv','POST /api/music/delete-selected'].includes(request)||(req.method==='POST'&&/^\/api\/music\/proposals\/[1-9]\d*\/approve$/.test(path));
-   if(!musicRoute&&!laboratoryRead&&!laboratoryWrite&&!economicIndicators&&!newsRead&&!newsWrite&&!invitationRoute&&!invitationMailRoute&&!sessionRoute&&!pageOrAsset&&!calendarConnection&&!personalAgenda&&!merchandisingReview&&!freshDirectoryRoute(req))return res.status(503).json({error:'Seul le menu principal est disponible pour le moment.'});
+   if(!musicRoute&&!laboratoryRead&&!laboratoryWrite&&!economicIndicators&&!newsRead&&!newsWrite&&!invitationRoute&&!invitationMailRoute&&!sessionRoute&&!pageOrAsset&&!calendarConnection&&!personalAgenda&&!merchandisingReview&&!merchandisingRoute&&!merchandisingPublications&&!freshDirectoryRoute(req))return res.status(503).json({error:'Seul le menu principal est disponible pour le moment.'});
   }
   if(req.path.startsWith('/staging-')||req.path.startsWith('/api/staging-')||req.path==='/api/collaborateurs/import')return res.status(403).json({error:'Outil de préparation indisponible en production.'});
   const p=req.path,cap=config.capabilities;
