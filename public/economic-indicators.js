@@ -265,12 +265,63 @@ export async function renderEconomicIndicators({container,api,isAdmin,isCurrent}
       }catch(error){referenceStatus.textContent=error.message;}finally{saveReference.disabled=false;}
     };
     reference.append(referenceForm);
-    dialog.append(header,form,reference);
+    const deletion=element('details');
+    deletion.append(element('summary','Supprimer des mois'));
+    const choices=element('div');
+    choices.style.cssText='max-height:14rem;overflow:auto';
+    const deleteStatus=element('p');
+    deleteStatus.setAttribute('role','status');
+    let deleting=false;
+    const selectedMonths=()=>[...choices.querySelectorAll('input:checked')].map(input=>input.value);
+    const remove=button('Supprimer les mois sélectionnés',async()=>{
+      const months=selectedMonths();
+      if(deleting||!months.length||!confirm('Supprimer définitivement les récapitulatifs suivants ?\\n'+months.map(monthName).join(', ')))return;
+      deleting=true;
+      remove.disabled=true;
+      for(const input of choices.querySelectorAll('input'))input.disabled=true;
+      try{
+        await api('/api/economic-indicators','DELETE',{months});
+        if(!isCurrent())return;
+        deleteStatus.textContent=months.length===1?'Mois supprimé.':'Mois supprimés.';
+        rows=rows.filter(row=>!months.includes(row.month));
+        const selected=month.value;
+        month.replaceChildren(...rows.map(row=>new Option(monthName(row.month),row.month)));
+        if(rows.some(row=>row.month===selected))month.value=selected;
+        month.disabled=comparison.disabled=!rows.length;
+        drawRolling();
+        draw();
+        refreshChoices();
+      }catch(error){deleteStatus.textContent=error.message;}
+      finally{
+        deleting=false;
+        for(const input of choices.querySelectorAll('input'))input.disabled=false;
+        remove.disabled=!selectedMonths().length;
+      }
+    });
+    remove.classList.add('danger');
+    const refreshChoices=()=>{
+      choices.replaceChildren();
+      for(const row of rows){
+        const label=element('label');
+        label.style.display='block';
+        const check=element('input');
+        check.type='checkbox';
+        check.value=row.month;
+        label.append(check,' '+monthName(row.month));
+        choices.append(label);
+      }
+      if(!rows.length)choices.append(element('p','Aucun mois publié.'));
+      remove.disabled=true;
+    };
+    choices.onchange=()=>{remove.disabled=deleting||!selectedMonths().length;};
+    deletion.append(choices,remove,deleteStatus);
+    dialog.append(header,form,reference,deletion);
     const admin=button('Administration',()=>{
       for(const {rate,input} of inputs){
         const row=annualReference?.rates.find(entry=>entry.rate===rate);
         input.value=row?String(row.cents/100):'';
       }
+      if(!deleting){deleteStatus.textContent='';refreshChoices();}
       dialog.showModal();
     });
     admin.classList.add('admin-menu-trigger');

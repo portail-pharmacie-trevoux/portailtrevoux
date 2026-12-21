@@ -129,7 +129,7 @@ export async function createScalingoProductionApp(db,env,adapters={}){
    );
    const newsRead=['GET','HEAD'].includes(req.method)&&/^\/api\/news(?:\/(?:recipients|sent|threads\/[1-9]\d*|[1-9]\d*\/attachment))?$/.test(path);
    const newsWrite=request==='POST /api/news'||(['PATCH','DELETE'].includes(req.method)&&/^\/api\/news\/[1-9]\d*$/.test(path));
-   const economicIndicators=['GET /api/economic-indicators','HEAD /api/economic-indicators','PUT /api/economic-indicators','POST /api/economic-indicators/preview'].includes(request);
+   const economicIndicators=['GET /api/economic-indicators','HEAD /api/economic-indicators','PUT /api/economic-indicators','DELETE /api/economic-indicators','POST /api/economic-indicators/preview'].includes(request);
    const laboratoryRead=['GET','HEAD'].includes(req.method)&&/^\/api\/laboratories(?:\/(?:responsibles|[1-9]\d*\/(?:logo|documents(?:\/[1-9]\d*\/file)?)))?$/.test(path);
    const laboratoryWrite=['POST /api/laboratories','POST /api/laboratories/import'].includes(request)||
     (['PUT','DELETE'].includes(req.method)&&/^\/api\/laboratories\/[1-9]\d*$/.test(path))||

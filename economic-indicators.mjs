@@ -22,7 +22,7 @@ export function registerEconomicIndicators({app,db,auth,ready,admin,csrf,fail,up
       return res.set('Cache-Control','private, no-store').json(rows[0]?JSON.parse(rows[0].value):null);
     }
     const {rows}=await db.query('SELECT substring(key FROM $2::int) AS month,value FROM settings WHERE left(key,$2::int-1)=$1 ORDER BY key DESC',[prefix,prefix.length+1]);
-    const reports=new Map(rows.map(({month,value})=>[month,{month,...JSON.parse(value)}]));
+    const reports=new Map(rows.map(({month,value})=>[month,value==='null'?null:{month,...JSON.parse(value)}]));
     const openingBalance=JSON.parse(process.env.PORTAIL_ECONOMIC_TURNOVER_2025||'{}');
     for(const [month,amounts] of Object.entries(openingBalance)){
       if(!/^2025-(?:0[1-9]|10)$/.test(month)||reports.has(month)||!Array.isArray(amounts)||
@@ -35,7 +35,7 @@ export function registerEconomicIndicators({app,db,auth,ready,admin,csrf,fail,up
         includesOpenDays:false
       });
     }
-    res.set('Cache-Control','private, no-store').json([...reports.values()].sort((a,b)=>b.month.localeCompare(a.month)));
+    res.set('Cache-Control','private, no-store').json([...reports.values()].filter(Boolean).sort((a,b)=>b.month.localeCompare(a.month)));
   });
   app.post('/api/economic-indicators/preview',auth,ready,admin,csrf,uploadParser,async(req,res)=>{
     const {month,fileData}=req.body||{};
@@ -47,6 +47,18 @@ export function registerEconomicIndicators({app,db,auth,ready,admin,csrf,fail,up
       throw fail(422,'La période du PDF doit correspondre au mois sélectionné.');
     }
     res.set('Cache-Control','private, no-store').json(report);
+  });
+  app.delete('/api/economic-indicators',auth,ready,admin,csrf,async(req,res)=>{
+    const {months}=req.body||{};
+    if(!Array.isArray(months)||months.length===0||months.length>120||!months.every(validMonth)){
+      throw fail(400,'Sélectionnez de 1 à 120 mois valides.');
+    }
+    const keys=[...new Set(months)].sort().map(month=>prefix+month);
+    // Keep an empty marker so a deleted month cannot reappear from the source balance.
+    await db.query(`INSERT INTO settings(key,value)
+      SELECT key,'null' FROM unnest($1::text[]) AS months(key)
+      ON CONFLICT(key) DO UPDATE SET value=EXCLUDED.value`,[keys]);
+    res.set('Cache-Control','private, no-store').json({ok:true});
   });
   app.put('/api/economic-indicators',auth,ready,admin,csrf,async(req,res)=>{
     const {month,rates,replace,period,includesOpenDays,referenceYear}=req.body||{};
@@ -67,7 +79,7 @@ export function registerEconomicIndicators({app,db,auth,ready,admin,csrf,fail,up
     if(!dates.every(validDate)||dates[0]>dates[1])throw fail(400,'Période du récapitulatif invalide.');
     const report={rates:rates.map(({rate,cents})=>({rate,cents})).sort((a,b)=>a.rate-b.rate),
       period:{from:dates[0],to:dates[1]},includesOpenDays:includesOpenDays===true};
-    const result=await db.query('INSERT INTO settings(key,value) VALUES($1,$2) ON CONFLICT(key) DO UPDATE SET value=EXCLUDED.value WHERE $3::boolean RETURNING key',
+    const result=await db.query('INSERT INTO settings(key,value) VALUES($1,$2) ON CONFLICT(key) DO UPDATE SET value=EXCLUDED.value WHERE $3::boolean OR settings.value=\'null\' RETURNING key',
       [prefix+month,JSON.stringify(report),replace===true]);
     if(!result.rows.length)throw fail(409,'Ce mois est déjà chargé. Confirmez son remplacement.');
     res.set('Cache-Control','private, no-store').json({month,...report});
