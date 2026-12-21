@@ -61,7 +61,7 @@ test('API Scalingo : TEST admin actif uniquement, CSRF, origine, sauvegarde, val
  assert.deepEqual(rows[1].edit_rights,['Fun','Laboratoires']);
  const repeat=await (await send('/api/staging-universal-rights')).json();assert.deepEqual(await (await apply(repeat.fingerprint)).json(),{updated:0,preserved:[2]});
 });
-test('vraies routes HTTP : collaborateur interdit de planning/fiches/laboratoires/merchandising ; Agenda, Communication et Fun permis',async t=>{
+test('vraies routes HTTP : droits de modification et proposition Merchandising protégée par CSRF',async t=>{
  let actor={...configured,csrf:'csrf'};let musicWrites=0;
  const db={query:async(sql,args=[])=>{
   if(sql.includes('JOIN users u ON u.id=s.user_id'))return {rows:[actor]};
@@ -76,7 +76,9 @@ test('vraies routes HTTP : collaborateur interdit de planning/fiches/laboratoire
  const server=gate.listen(0);t.after(()=>server.close());const base='http://127.0.0.1:'+server.address().port;
  const headers={cookie:'trevoux_session='+token(),origin,'x-csrf-token':'csrf','content-type':'application/json'};
  const send=(path,body={},method='POST',extra={})=>fetch(base+path,{method,headers:{...headers,...extra},body:JSON.stringify(body)});
- for(const [path,method] of [['/api/users/3','PUT'],['/api/schedule/2026-11-02/day','PUT'],['/api/laboratories/1','PUT'],['/api/merchandising/promotions','POST']])assert.equal((await send(path,{},method)).status,403,path);
+ for(const [path,method] of [['/api/users/3','PUT'],['/api/schedule/2026-11-02/day','PUT'],['/api/laboratories/1','PUT']])assert.equal((await send(path,{},method)).status,403,path);
+ assert.equal((await send('/api/merchandising/promotions',{},'POST',{'x-csrf-token':'bad'})).status,403);
+ assert.equal((await send('/api/merchandising/promotions',{})).status,400);
  assert.equal((await send('/api/music',{artist:'Artiste',title:'Titre'})).status,201);assert.equal(musicWrites,1);
  assert.equal((await send('/api/music',{artist:'Artiste',title:'Titre'},'POST',{'x-csrf-token':'bad'})).status,403);
  const task=await send('/api/calendar/tasks',{title:'Tâche',date:'2026-11-02',icon:'✅'});assert.equal(task.status,201,await task.text());
