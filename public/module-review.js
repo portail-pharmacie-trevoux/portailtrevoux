@@ -385,7 +385,7 @@ export function renderModuleReview(container, universe, scheduleContext) {
   }else root.append(heading,navigation,content);
   container.replaceChildren(root);
   if (universe === "Outils d'aide au merchandising") {
-    void import('/merchandising-review.js').then(({mountMerchandisingReview}) => mountMerchandisingReview(panels, select)).catch(() => {
+    void import('/merchandising-review.js?v=20261221-sale-floor').then(({mountMerchandisingReview}) => mountMerchandisingReview(panels, select)).catch(() => {
       panels[0].panel.append(element('p', 'Le plan est momentanément indisponible.', 'status-line'));
     });
   }
