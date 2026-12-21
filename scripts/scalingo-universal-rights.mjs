@@ -48,7 +48,13 @@ export function scalingoUniverseBoundary(db,allowsPortalUser=()=>true){
   const user=(await db.query('SELECT u.* FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.id=$1 AND s.expires_at>now() AND u.active=TRUE',[digest(raw)])).rows[0];
   if(!user||!allowsPortalUser(user))throw fail(401,'Connectez-vous pour continuer.');
   if(user.must_change)throw fail(403,'Changez votre mot de passe provisoire.');
-  if(!canAccess(user,universe)||(!['GET','HEAD'].includes(req.method)&&!canModify(user,universe)))throw fail(403,'Cet univers est en consultation seule ou inaccessible.');
+  // These handlers enforce CSRF and their own author, referent or administrator checks.
+  const path=req.path.toLowerCase().replace(/\/$/,'');
+  const merchandisingWrite=
+   (req.method==='POST'&&/^\/api\/merchandising\/promotions(?:\/[1-9]\d*\/documents)?$/.test(path))||
+   (req.method==='PUT'&&/^\/api\/merchandising\/(?:promotions\/[1-9]\d*(?:\/assignment)?|[1-9]\d*\/months\/20\d{2}-(?:0[1-9]|1[0-2])\/validation|impact\/products\/\d{13}\/name)$/.test(path))||
+   (req.method==='DELETE'&&/^\/api\/merchandising\/promotions\/[1-9]\d*(?:\/documents\/[1-9]\d*)?$/.test(path));
+  if(!canAccess(user,universe)||(!['GET','HEAD'].includes(req.method)&&!merchandisingWrite&&!canModify(user,universe)))throw fail(403,'Cet univers est en consultation seule ou inaccessible.');
   next();
  }catch(e){next(e);}};
 }
