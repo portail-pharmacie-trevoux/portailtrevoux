@@ -66,4 +66,10 @@ test('Automations admin: real API rejects collaborators and CSRF, revision confl
  const body={name:'Test',enabled:true,config,revision:2},request=(path,method='POST',csrf='ok')=>fetch(url+path,{method,headers:{'content-type':'application/json','x-csrf':csrf},body:JSON.stringify(body)});
  assert.equal((await request('')).status,403);assert.equal((await fetch(url)).status,403);role='admin';assert.equal((await request('','POST','bad')).status,403);
  assert.equal((await request('/builtin-rh','PUT')).status,409);assert.equal(writes,0);const preview=await request('/preview');assert.equal(preview.status,200);assert.match((await preview.json()).text,/octobre 2026/);
+ assert.equal((await request('/builtin-rh','DELETE','bad')).status,403);
+ assert.equal((await request('/builtin-rh','DELETE')).status,409);
+ assert.equal(writes,0);
+ body.revision=3;
+ assert.equal((await request('/builtin-rh','DELETE')).status,200);
+ assert.equal(writes,1);
 });
