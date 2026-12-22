@@ -28,7 +28,7 @@ export async function renderQualityErrors({container,api,isCurrent=()=>true,onBa
    confirmation=undefined;busy(true);
    try{
     const file=input.files[0];
-    if(!file||file.size>512000)throw Error('Choisissez un fichier JSON de 500 Ko maximum.');
+    if(!file||file.size>20*1024*1024)throw Error('Choisissez un fichier JSON de 20 Mo maximum.');
     payload=JSON.parse(await file.text());
     const report=await api('/api/quality/errors/import-render','POST',{payload});
     status.textContent=report.total+' fiche(s) · '+report.duplicates+' déjà identique(s) · '+report.pending+' à importer · '+report.nameMatches+' compte(s) identifié(s) par nom unique.';
