@@ -10,7 +10,7 @@ export function validateQualityError(b){
  if(!errorTypes.includes(b.type)||!Number.isSafeInteger(b.responsibleId)||b.responsibleId<1||!Number.isInteger(b.severity)||b.severity<1||b.severity>4||typeof b.details!=='string'||!b.details.trim()||b.details.length>5000||typeof b.actions!=='string'||b.actions.length>5000)throw Object.assign(Error('Renseignez le type, le détail, le responsable et une gravité de 1 à 4.'),{status:400});
  return [b.identifiedDate,b.type,b.details.trim(),b.responsibleId,b.errorDate,b.actions.trim(),b.severity];
 }
-export function registerQualityErrors({app,db,auth,ready,csrf,viewUniverse,fail}){
+export function registerQualityErrors({app,db,auth,ready,csrf,viewUniverse,fail,renderImportParser}){
  const read=[auth,ready,viewUniverse("Outils d'aide à la démarche qualité")],write=[...read,csrf];
  app.get('/api/quality/prescriber-calls',...read,async(req,res)=>res.json({today:day(),calls:(await db.query('SELECT * FROM quality_prescriber_calls ORDER BY call_date DESC,created_at DESC,id DESC')).rows.map(r=>({...r,can_edit:req.auth.role==='admin'||r.created_by===req.auth.id}))}));
  app.post('/api/quality/prescriber-calls',...write,async(req,res)=>{
@@ -26,8 +26,10 @@ export function registerQualityErrors({app,db,auth,ready,csrf,viewUniverse,fail}
   if(!row)throw fail(409,'Cet appel a changé ou sa modification est réservée au déclarant et aux administrateurs. Rechargez le registre.');res.json(row);
  });
  const id=req=>{const n=Number(req.params.id);if(!Number.isSafeInteger(n)||n<1)throw fail(400,'Erreur invalide.');return n;};
- app.post('/api/quality/errors/import-render',...write,async(req,res)=>{
-  if(req.auth.role!=='admin')throw fail(403,'Import réservé à l’administrateur.');
+ app.post('/api/quality/errors/import-render',...write,(req,res,next)=>{
+  if(req.auth.role!=='admin')return next(fail(403,'Import réservé à l’administrateur.'));
+  return (renderImportParser??((_req,_res,done)=>done()))(req,res,next);
+ },async(req,res)=>{
   res.set('Cache-Control','no-store').json(await importRenderQualityErrors({db,body:req.body,fail}));
  });
  app.get('/api/quality/errors',...read,async(req,res)=>{const rows=(await db.query('SELECT e.*, $1::boolean AS can_edit FROM quality_errors e ORDER BY e.identified_date DESC,e.created_at DESC,e.id DESC',[req.auth.role==='admin'])).rows;const people=(await db.query('SELECT id,name,active FROM users ORDER BY lower(name),id')).rows;res.json({isAdmin:req.auth.role==='admin',canUncheckFollowup:isErrorFollowupPharmacist(req.auth.job),errors:rows,people,operatorName:req.auth.name,today:day()});});
