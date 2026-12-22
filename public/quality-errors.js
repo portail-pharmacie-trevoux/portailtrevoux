@@ -32,6 +32,7 @@ export async function renderQualityErrors({container,api,isCurrent=()=>true,onBa
     payload=JSON.parse(await file.text());
     const report=await api('/api/quality/errors/import-render','POST',{payload});
     status.textContent=report.total+' fiche(s) · '+report.duplicates+' déjà identique(s) · '+report.pending+' à importer · '+report.nameMatches+' compte(s) identifié(s) par nom unique.';
+    if(report.unresolved?.length)status.textContent+=' Comptes sans correspondance : '+report.unresolved.join(', ')+'. Leurs noms d’origine seront conservés dans le registre.';
     if(report.pending)confirmation=report.confirmation;
    }catch(error){status.textContent=error instanceof SyntaxError?'Le fichier JSON est illisible.':error.message;}
    finally{busy(false);}
