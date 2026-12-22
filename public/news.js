@@ -170,97 +170,19 @@ export async function renderNews({container,api,isAdmin=false,isCurrent=()=>true
     const toolbar=node('div','','news-automation-toolbar universe-toolbar');
     const admin=node('details','','admin-menu news-automation-menu');
     const section=node('details','','news-automation-option');
-    const draftForm=node('form','','news-automation-form');
-    const field=(label,control)=>{
-      const wrapper=node('label',label,'field');
-      wrapper.append(control);
-      draftForm.append(wrapper);
-      return control;
-    };
-    const draftName=field('Nom de la programmation',node('input'));
-    draftName.required=true;
-    const frequency=field('Fréquence',node('select'));
-    for(const [value,label] of [['once','Une fois'],['daily','Quotidienne'],['weekly','Hebdomadaire'],['monthly','Mensuelle'],['quarterly','Trimestrielle'],['yearly','Annuelle']]){
-      frequency.add(new Option(label,value));
-    }
-    const startDate=field('Première date d’envoi',node('input'));
-    startDate.type='date';
-    startDate.required=true;
-    const time=field('Heure d’envoi (Paris)',node('input'));
-    time.type='time';
-    time.required=true;
-    time.value='08:00';
-    const audience=field('Destinataires',node('select'));
-    audience.add(new Option('Toute l’équipe','all'));
-    audience.add(new Option('Collaborateurs sélectionnés','users'));
-    const people=node('fieldset');
-    people.hidden=true;
-    people.append(node('legend','Collaborateurs actifs'));
-    const choices=node('div','','news-recipient-list');
-    const recipientFields=recipients.map(person=>{
-      const label=node('label'),checkbox=node('input');
-      checkbox.type='checkbox';
-      label.append(checkbox,node('span',person.name));
-      choices.append(label);
-      return {checkbox,person};
+    const area=node('div');
+    section.append(node('summary','Automatisation des envois'),area);
+    let loading=false;
+    section.addEventListener('toggle',async()=>{
+      if(!section.open||loading||!isCurrent())return;
+      loading=true;
+      area.textContent='Chargement des programmations…';
+      try{
+        const {renderNewsAutomations}=await import('/news-automations.js?v=20261222-scalingo');
+        await renderNewsAutomations({container:area,api,isCurrent:()=>isCurrent()&&area.isConnected});
+      }catch(error){if(isCurrent())area.textContent=error.message;}
+      finally{loading=false;}
     });
-    people.append(choices);
-    draftForm.append(people);
-    audience.onchange=()=>{people.hidden=audience.value!=='users';};
-    const message=field('Contenu du message',node('textarea'));
-    message.rows=6;
-    message.required=true;
-    const status=node('p','','status-line');
-    status.setAttribute('role','status');
-    const savedDrafts=[];
-    const draftList=node('div','','news-automation-list');
-    const save=node('button','Ajouter le brouillon','btn primary');
-    save.type='submit';
-    draftForm.append(save,status);
-    draftForm.onsubmit=event=>{
-      event.preventDefault();
-      const selectedPeople=audience.value==='users'?recipientFields.filter(({checkbox})=>checkbox.checked).map(({person})=>({id:person.id,name:person.name})):[];
-      if(!draftName.value.trim()||!message.value.trim()||(audience.value==='users'&&!selectedPeople.length)){
-        status.textContent='Renseigne le nom, le contenu et au moins un destinataire.';
-        return;
-      }
-      const draft={
-        name:draftName.value.trim(),
-        enabled:false,
-        config:{frequency:frequency.value,startDate:startDate.value,time:time.value,timezone:'Europe/Paris',text:message.value.trim(),audience:{mode:audience.value,userIds:selectedPeople.map(person=>person.id),serviceIds:[]}},
-        recipients:selectedPeople
-      };
-      savedDrafts.push({...draft,activationRequested:false});
-      drawDrafts();
-      draftForm.reset();
-      people.hidden=true;
-      status.textContent='Brouillon ajouté à la liste.';
-    };
-    function drawDrafts(){
-      draftList.replaceChildren();
-      for(const draft of savedDrafts){
-        const row=node('section','','news-automation-row');
-        const label=node('p',draft.activationRequested?'À activer après intégration':'Désactivé','field-note');
-        const toggle=button(draft.activationRequested?'Désactiver':'Activer',()=>{
-          draft.activationRequested=!draft.activationRequested;
-          drawDrafts();
-        });
-        row.append(node('strong',draft.name),label,toggle,button('Télécharger',()=>{
-          const download=node('a');
-          download.download='brouillon-envoi-portailplus.json';
-          download.href=URL.createObjectURL(new Blob([JSON.stringify(draft,null,2)],{type:'application/json'}));
-          download.click();
-          setTimeout(()=>URL.revokeObjectURL(download.href),1000);
-        }),button('Supprimer',()=>{
-          if(!confirm('Supprimer ce brouillon de la liste ?'))return;
-          savedDrafts.splice(savedDrafts.indexOf(draft),1);
-          drawDrafts();
-          status.textContent='Brouillon supprimé.';
-        },'btn small danger'));
-        draftList.append(row);
-      }
-    }
-    section.append(node('summary','Automatisation des envois'),node('p','Les brouillons restent disponibles tant que la Messagerie est ouverte. Télécharge-les pour les conserver. L’état choisi sera repris lors de leur préparation sur Scalingo.','field-note'),draftForm,draftList);
     admin.append(node('summary','Administration'),section);
     toolbar.append(admin);
     container.prepend(toolbar);
