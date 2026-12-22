@@ -12,11 +12,36 @@ export async function renderQualityErrors({container,api,isCurrent=()=>true,onBa
  const run=async fn=>{error.textContent='';try{await fn();}catch(e){if(current())error.textContent=e.message;}};
  const load=async()=>{data=await api('/api/quality/errors');if(current())draw();};
  function draw(){
-  const add=el('button','Déclarer une erreur','btn primary');add.type='button';add.onclick=()=>edit();const tools=el('div','','universe-toolbar');const search=el('input');search.type='search';search.id='quality-error-search';search.placeholder='Type, détail, collaborateur, action, date…';search.value=query;const searchLabel=el('label','Rechercher une erreur');searchLabel.htmlFor=search.id;const searchBox=el('div','','universe-search');searchBox.append(searchLabel,search);const exportLink=el('a','Exporter le listing complet en Excel','btn');exportLink.href='/api/quality/errors/export.xlsx';exportLink.download='erreurs-delivrance.xlsx';const actionButtons=el('div','','universe-actions');actionButtons.append(add,exportLink);const sortBox=el('div','','universe-search'),sortLabel=el('label','Classer par'),sort=el('select'),direction=el('button','','btn');sort.id='quality-error-sort';sortLabel.htmlFor=sort.id;for(const [value,label]of [['identified_date','Date d’identification'],['error_date','Date de l’erreur'],['responsible_name','Responsable de l’erreur'],['severity','Gravité']])sort.append(new Option(label,value));sort.value=sortKey;direction.type='button';direction.textContent=sortKey==='responsible_name'?(sortDirection==='asc'?'A → Z':'Z → A'):sortKey==='severity'?(sortDirection==='desc'?'Plus graves en premier':'Moins graves en premier'):(sortDirection==='desc'?'Plus récentes en premier':'Plus anciennes en premier');direction.setAttribute('aria-label','Inverser l’ordre du classement : '+direction.textContent);sort.onchange=()=>{sortKey=sort.value;sortDirection=sortKey==='responsible_name'?'asc':'desc';draw();};direction.onclick=()=>{sortDirection=sortDirection==='asc'?'desc':'asc';draw();};sortBox.append(sortLabel,sort,direction);const filterLabel=el('label','État de traitement'),stateFilter=el('select');stateFilter.append(new Option('Tous les états',''));Object.entries(statuses).forEach(([k,v])=>stateFilter.append(new Option(v,k)));stateFilter.value=statusFilter;stateFilter.onchange=()=>{statusFilter=stateFilter.value;draw();};filterLabel.append(stateFilter);tools.append(searchBox,filterLabel,sortBox,actionButtons);area.replaceChildren(tools);
+  const add=el('button','Déclarer une erreur','btn primary');add.type='button';add.onclick=()=>edit();const tools=el('div','','universe-toolbar');const search=el('input');search.type='search';search.id='quality-error-search';search.placeholder='Type, détail, collaborateur, action, date…';search.value=query;const searchLabel=el('label','Rechercher une erreur');searchLabel.htmlFor=search.id;const searchBox=el('div','','universe-search');searchBox.append(searchLabel,search);const exportLink=el('a','Exporter le listing complet en Excel','btn');exportLink.href='/api/quality/errors/export.xlsx';exportLink.download='erreurs-delivrance.xlsx';const actionButtons=el('div','','universe-actions');actionButtons.append(add,exportLink);const filterLabel=el('label','État de traitement'),stateFilter=el('select');stateFilter.append(new Option('Tous les états',''));Object.entries(statuses).forEach(([k,v])=>stateFilter.append(new Option(v,k)));stateFilter.value=statusFilter;stateFilter.onchange=()=>{statusFilter=stateFilter.value;draw();};filterLabel.append(stateFilter);tools.append(searchBox,filterLabel,actionButtons);area.replaceChildren(tools);
   if(!data.errors.length){area.append(el('p','Aucune erreur enregistrée.','empty'));return;}
   const scroll=el('div','','quality-errors-scroll'),table=el('table','','quality-errors-table'),head=el('thead'),tr=el('tr');
-  for(const text of ['Date d’identification','Opérateur déclarant','Type d’erreur','Détail de l’erreur','Responsable de l’erreur','Date de l’erreur','Actions correctives et information','Gravité','État de traitement','Gestion']){const th=el('th',text);th.scope='col';tr.append(th);}head.append(tr);table.append(head);const body=el('tbody');table.append(body);
-  const sorted=data.errors.slice().sort((a,b)=>{let result;if(sortKey==='severity')result=a.severity-b.severity;else if(sortKey==='responsible_name')result=String(a.responsible_name||'').localeCompare(String(b.responsible_name||''),'fr',{sensitivity:'base',numeric:true});else result=String(a[sortKey]||'').localeCompare(String(b[sortKey]||''));return (sortDirection==='asc'?result:-result)||String(b.identified_date).localeCompare(String(a.identified_date))||String(b.created_at).localeCompare(String(a.created_at))||b.id-a.id;});
+  const columns=[
+   ['Date d’identification','identified_date'],['Opérateur déclarant','operator_name'],
+   ['Type d’erreur','error_type'],['Détail de l’erreur','details'],['Responsable de l’erreur','responsible_name'],
+   ['Date de l’erreur','error_date'],['Actions correctives et information','actions'],
+   ['Gravité','severity'],['État de traitement','status'],['Gestion']
+  ];
+  for(const [label,key] of columns){
+   const th=el('th');th.scope='col';
+   if(!key){th.textContent=label;tr.append(th);continue;}
+   const active=key===sortKey;
+   const control=el('button',label+' '+(active?(sortDirection==='asc'?'↑':'↓'):'↕'),'btn small');
+   control.type='button';control.style.whiteSpace='normal';control.style.textAlign='left';
+   control.dataset.sortKey=key;
+   const numericOrDate=['identified_date','error_date','severity'].includes(key);
+   const next=active?(sortDirection==='asc'?'desc':'asc'):(numericOrDate?'desc':'asc');
+   if(active)th.setAttribute('aria-sort',sortDirection==='asc'?'ascending':'descending');
+   control.setAttribute('aria-label','Trier par '+label+' ('+(next==='asc'?'croissant':'décroissant')+')');
+   control.onclick=()=>{sortKey=key;sortDirection=next;draw();area.querySelector('[data-sort-key="'+key+'"]')?.focus();};
+   th.append(control);tr.append(th);
+  }
+  head.append(tr);table.append(head);const body=el('tbody');table.append(body);
+  const collator=new Intl.Collator('fr',{sensitivity:'base',numeric:true});
+  const steps={declared:1,in_progress:2,closed:3};
+  const sorted=data.errors.slice().sort((a,b)=>{
+   const result=sortKey==='severity'?a.severity-b.severity:sortKey==='status'?(steps[a.status]||1)-(steps[b.status]||1):collator.compare(a[sortKey]??'',b[sortKey]??'');
+   return (sortDirection==='asc'?result:-result)||String(b.identified_date).localeCompare(String(a.identified_date))||String(b.created_at).localeCompare(String(a.created_at))||b.id-a.id;
+  });
   for(const row of sorted){
    const line=el('tr');for(const text of [date(row.identified_date),row.operator_name,row.error_type,row.details,row.responsible_name,date(row.error_date)])line.append(el('td',text));
    const actions=el('td');actions.append(el('p',row.actions||'Non renseignées'));
