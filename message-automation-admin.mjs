@@ -31,6 +31,22 @@ export function registerMessageAutomationAdmin({app,db,auth,ready,admin,csrf,fai
  }
  app.post('/api/news/automations',...write,(req,res)=>save(req,res,true));
  app.put('/api/news/automations/:id',...write,(req,res)=>save(req,res,false));
+ app.delete('/api/news/automations/:id',...write,async(req,res)=>{
+  const revision=req.body?.revision;
+  if(!Number.isSafeInteger(revision)||revision<1)throw fail(400,'Version invalide. Actualisez la programmation.');
+  const client=await db.connect();
+  try{
+   await client.query('BEGIN');
+   await client.query('SELECT pg_advisory_xact_lock(78451025)');
+   const before=(await client.query('SELECT * FROM message_automations WHERE id=$1 AND deleted_at IS NULL FOR UPDATE',[req.params.id])).rows[0];
+   if(!before)throw fail(404,'Programmation introuvable.');
+   if(before.revision!==revision)throw fail(409,'Cette programmation a changé. Actualisez-la avant de la supprimer.');
+   await client.query('UPDATE message_automations SET deleted_at=now(),enabled=FALSE,updated_by=$2,updated_at=now(),revision=revision+1 WHERE id=$1',[before.id,req.auth.id]);
+   await client.query('INSERT INTO message_automation_changes(automation_id,actor_id,action,before_value) VALUES($1,$2,$3,$4::jsonb)',[before.id,req.auth.id,'delete',JSON.stringify({name:before.name,enabled:before.enabled,config:before.config})]);
+   await client.query('COMMIT');
+   res.json({ok:true});
+  }catch(error){await client.query('ROLLBACK');throw error;}finally{client.release();}
+ });
  app.post('/api/news/automations/preview',...write,(req,res)=>{
   const data=validateAutomation(req.body,fail),date=data.config.startDate,context=automationContext(date,{service:'Exemple de service',nombre_lignes:'3',emplacements:'• Têtes de gondole : TG1, TG2 (exemple)'});
   res.json({text:renderAutomationText(data.config.text,context),next:automationOccurrence(data.config,new Date(),true)?.wall||null});
