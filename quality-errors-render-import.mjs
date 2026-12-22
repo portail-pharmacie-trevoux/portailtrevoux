@@ -44,6 +44,7 @@ function prepare(source, target, renderUsers, scalingoUsers) {
     }
   }
   const fallbackAccounts = new Map();
+  const unresolvedAccounts = new Map();
   const inserts = [];
   let duplicates = 0;
   for (const row of source) {
@@ -56,16 +57,17 @@ function prepare(source, target, renderUsers, scalingoUsers) {
       const sourceId = record[key];
       const email = sourceEmails.get(sourceId);
       const name = normalize(record[accountNames[key]]);
-      const useName = sourceEmails.has(sourceId) && !email && sourceNames.get(name)?.size===1;
-      const match = email ? destinationIds.get(email) : useName ? destinationNames.get(name) : null;
+      const matchByEmail = destinationIds.get(email);
+      const useName = sourceEmails.has(sourceId) && matchByEmail===undefined && sourceNames.get(name)?.size===1;
+      const match = matchByEmail ?? (useName ? destinationNames.get(name) : null);
       if (useName && match != null) {
         if (fallbackAccounts.has(sourceId) && fallbackAccounts.get(sourceId)!==match) {
           throw Error('Correspondance par nom incohérente pour la fiche Render n°' + row.id + '.');
         }
         fallbackAccounts.set(sourceId,match);
       }
-      if (match == null) throw Error('Correspondance de collaborateur absente ou ambiguë pour la fiche Render n°' + row.id + ', champ ' + key + '.');
-      record[key] = match;
+      if (match == null) unresolvedAccounts.set(sourceId,record[accountNames[key]]||'Compte Render n°'+sourceId);
+      record[key] = match ?? null;
     }
     const keys = Object.keys(record);
     const candidates = [...target, ...inserts].filter(existing =>
@@ -79,7 +81,7 @@ function prepare(source, target, renderUsers, scalingoUsers) {
       inserts.push(record);
     }
   }
-  return {inserts, duplicates, nameMatches:fallbackAccounts.size};
+  return {inserts, duplicates, nameMatches:fallbackAccounts.size, unresolved:[...unresolvedAccounts.values()]};
 }
 
 
@@ -112,9 +114,9 @@ export async function importRenderQualityErrors({db, body, fail}) {
     } catch (error) {
       throw fail(409, error.message);
     }
-    const {inserts, duplicates, nameMatches} = plan;
+    const {inserts, duplicates, nameMatches, unresolved} = plan;
     const token = createHash('sha256').update(JSON.stringify([payload, inserts, duplicates])).digest('hex');
-    const summary = {total:payload.errors.length, duplicates, pending:inserts.length, nameMatches};
+    const summary = {total:payload.errors.length, duplicates, pending:inserts.length, nameMatches, unresolved};
     if (!apply) {
       await client.query('ROLLBACK');
       return {...summary, confirmation:token};
