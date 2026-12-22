@@ -139,6 +139,9 @@ export async function createScalingoProductionApp(db,env,adapters={}){
    const newsRead=['GET','HEAD'].includes(req.method)&&/^\/api\/news(?:\/(?:recipients|sent|threads\/[1-9]\d*|[1-9]\d*\/attachment))?$/.test(path);
    const newsAutomations=['GET /api/news/automations','HEAD /api/news/automations','POST /api/news/automations','POST /api/news/automations/preview'].includes(request)||
     (['PUT','DELETE'].includes(req.method)&&/^\/api\/news\/automations\/(?:builtin-[a-z-]+|custom-[0-9a-f-]{36})$/.test(path));
+   const referenceDocuments=(['GET','HEAD'].includes(req.method)&&/^\/api\/training\/documents(?:\/[1-9]\d*\/(?:file|print))?$/.test(path))||
+    request==='POST /api/training/documents/import'||
+    (['PUT','DELETE'].includes(req.method)&&/^\/api\/training\/documents\/[1-9]\d*$/.test(path));
    const newsWrite=request==='POST /api/news'||(['PATCH','DELETE'].includes(req.method)&&/^\/api\/news\/[1-9]\d*$/.test(path));
    const economicIndicators=['GET /api/economic-indicators','HEAD /api/economic-indicators','PUT /api/economic-indicators','DELETE /api/economic-indicators','POST /api/economic-indicators/preview'].includes(request);
    const laboratoryRead=['GET','HEAD'].includes(req.method)&&/^\/api\/laboratories(?:\/(?:responsibles|[1-9]\d*\/(?:logo|documents(?:\/[1-9]\d*\/file)?)))?$/.test(path);
@@ -146,7 +149,7 @@ export async function createScalingoProductionApp(db,env,adapters={}){
     (['PUT','DELETE'].includes(req.method)&&/^\/api\/laboratories\/[1-9]\d*$/.test(path))||
     (['POST','DELETE'].includes(req.method)&&/^\/api\/laboratories\/[1-9]\d*\/logo$/.test(path));
    const musicRoute=['GET /api/music','HEAD /api/music','POST /api/music/proposals','POST /api/music/import','POST /api/music/export.csv','POST /api/music/delete-selected'].includes(request)||(req.method==='POST'&&/^\/api\/music\/proposals\/[1-9]\d*\/approve$/.test(path));
-   if(!musicRoute&&!laboratoryRead&&!laboratoryWrite&&!economicIndicators&&!newsRead&&!newsWrite&&!newsAutomations&&!invitationRoute&&!invitationMailRoute&&!sessionRoute&&!pageOrAsset&&!calendarConnection&&!personalAgenda&&!merchandisingReview&&!merchandisingRoute&&!merchandisingPublications&&!freshDirectoryRoute(req))return res.status(503).json({error:'Seul le menu principal est disponible pour le moment.'});
+   if(!musicRoute&&!laboratoryRead&&!laboratoryWrite&&!economicIndicators&&!newsRead&&!newsWrite&&!newsAutomations&&!referenceDocuments&&!invitationRoute&&!invitationMailRoute&&!sessionRoute&&!pageOrAsset&&!calendarConnection&&!personalAgenda&&!merchandisingReview&&!merchandisingRoute&&!merchandisingPublications&&!freshDirectoryRoute(req))return res.status(503).json({error:'Seul le menu principal est disponible pour le moment.'});
   }
   if(req.path.startsWith('/staging-')||req.path.startsWith('/api/staging-')||req.path==='/api/collaborateurs/import')return res.status(403).json({error:'Outil de préparation indisponible en production.'});
   const p=req.path,cap=config.capabilities;
