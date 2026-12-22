@@ -11,8 +11,48 @@ export async function renderQualityErrors({container,api,isCurrent=()=>true,onBa
  const current=()=>isCurrent()&&container.contains(area);let data,query='',sortKey='identified_date',sortDirection='desc',statusFilter='';
  const run=async fn=>{error.textContent='';try{await fn();}catch(e){if(current())error.textContent=e.message;}};
  const load=async()=>{data=await api('/api/quality/errors');if(current())draw();};
+ function openRenderImport(){
+  const dialog=el('dialog','','quality-error-dialog'),title=el('h3','Importer le registre Render');
+  const label=el('label','Fichier JSON du registre Render'),input=el('input');
+  input.type='file';input.accept='.json,application/json';label.append(input);
+  const status=el('p','','status-line');status.setAttribute('role','status');
+  const preview=el('button','Contrôler le fichier','btn');
+  const apply=el('button','Confirmer l’import','btn primary');
+  const close=el('button','Fermer','btn');
+  preview.type=apply.type=close.type='button';apply.disabled=true;
+  let payload,confirmation;
+  input.onchange=()=>{payload=confirmation=undefined;apply.disabled=true;status.textContent='';};
+  close.onclick=()=>dialog.close();
+  function busy(value){input.disabled=preview.disabled=close.disabled=value;apply.disabled=value||!confirmation;}
+  preview.onclick=async()=>{
+   confirmation=undefined;busy(true);
+   try{
+    const file=input.files[0];
+    if(!file||file.size>512000)throw Error('Choisissez un fichier JSON de 500 Ko maximum.');
+    payload=JSON.parse(await file.text());
+    const report=await api('/api/quality/errors/import-render','POST',{payload});
+    status.textContent=report.total+' fiche(s) · '+report.duplicates+' déjà identique(s) · '+report.pending+' à importer · '+report.nameMatches+' compte(s) identifié(s) par nom unique.';
+    if(report.pending)confirmation=report.confirmation;
+   }catch(error){status.textContent=error instanceof SyntaxError?'Le fichier JSON est illisible.':error.message;}
+   finally{busy(false);}
+  };
+  apply.onclick=async()=>{
+   if(!confirmation)return;
+   busy(true);
+   try{
+    const report=await api('/api/quality/errors/import-render','POST',{payload,confirmation});
+    confirmation=undefined;status.textContent=report.inserted+' fiche(s) importée(s).';
+    await load();
+   }catch(error){confirmation=undefined;status.textContent=error.message;}
+   finally{busy(false);}
+  };
+  dialog.addEventListener('cancel',event=>{if(close.disabled)event.preventDefault();});
+  dialog.addEventListener('close',()=>dialog.remove(),{once:true});
+  dialog.append(title,label,status,preview,apply,close);
+  document.body.append(dialog);dialog.showModal();
+ }
  function draw(){
-  const add=el('button','Déclarer une erreur','btn primary');add.type='button';add.onclick=()=>edit();const tools=el('div','','universe-toolbar');const search=el('input');search.type='search';search.id='quality-error-search';search.placeholder='Type, détail, collaborateur, action, date…';search.value=query;const searchLabel=el('label','Rechercher une erreur');searchLabel.htmlFor=search.id;const searchBox=el('div','','universe-search');searchBox.append(searchLabel,search);const exportLink=el('a','Exporter le listing complet en Excel','btn');exportLink.href='/api/quality/errors/export.xlsx';exportLink.download='erreurs-delivrance.xlsx';const actionButtons=el('div','','universe-actions');actionButtons.append(add,exportLink);const filterLabel=el('label','État de traitement'),stateFilter=el('select');stateFilter.append(new Option('Tous les états',''));Object.entries(statuses).forEach(([k,v])=>stateFilter.append(new Option(v,k)));stateFilter.value=statusFilter;stateFilter.onchange=()=>{statusFilter=stateFilter.value;draw();};filterLabel.append(stateFilter);tools.append(searchBox,filterLabel,actionButtons);area.replaceChildren(tools);
+  const add=el('button','Déclarer une erreur','btn primary');add.type='button';add.onclick=()=>edit();const tools=el('div','','universe-toolbar');const search=el('input');search.type='search';search.id='quality-error-search';search.placeholder='Type, détail, collaborateur, action, date…';search.value=query;const searchLabel=el('label','Rechercher une erreur');searchLabel.htmlFor=search.id;const searchBox=el('div','','universe-search');searchBox.append(searchLabel,search);const exportLink=el('a','Exporter le listing complet en Excel','btn');exportLink.href='/api/quality/errors/export.xlsx';exportLink.download='erreurs-delivrance.xlsx';const actionButtons=el('div','','universe-actions');actionButtons.append(add,exportLink);if(data.isAdmin){const importButton=el('button','Importer le registre Render','btn');importButton.type='button';importButton.onclick=openRenderImport;actionButtons.append(importButton);}const filterLabel=el('label','État de traitement'),stateFilter=el('select');stateFilter.append(new Option('Tous les états',''));Object.entries(statuses).forEach(([k,v])=>stateFilter.append(new Option(v,k)));stateFilter.value=statusFilter;stateFilter.onchange=()=>{statusFilter=stateFilter.value;draw();};filterLabel.append(stateFilter);tools.append(searchBox,filterLabel,actionButtons);area.replaceChildren(tools);
   if(!data.errors.length){area.append(el('p','Aucune erreur enregistrée.','empty'));return;}
   const scroll=el('div','','quality-errors-scroll'),table=el('table','','quality-errors-table'),head=el('thead'),tr=el('tr');
   const columns=[
