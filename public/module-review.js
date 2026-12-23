@@ -324,7 +324,7 @@ export function renderModuleReview(container, universe, scheduleContext) {
     });
   }
   if (universe === 'Emplois du temps') {
-    void import('/schedule-review.js?v=20261220-meal-ticket').then(({mountScheduleReview}) => {
+    void import('/schedule-review.js?v=20261223-week-template').then(({mountScheduleReview}) => {
       mountScheduleReview(panels,{...scheduleContext,root});
       for(const [name,fieldName] of [['Jour','Date'],['Semaine','Semaine'],['Mois','Mois']]){
         const entry=panels.find(panel=>panel.name===name);
