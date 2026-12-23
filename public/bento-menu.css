@@ -51,7 +51,7 @@
 }
 
 /* The narrow tab stays within the viewport while the links panel slides away. */
-.bento-groupement-rail{position:fixed;z-index:70;top:clamp(95px,26vh,290px);right:0;display:grid;grid-template-columns:44px minmax(0,1fr);width:min(400px,calc(100vw - 12px));align-items:start;transform:translateX(calc(100% - 44px));transition:transform .23s ease}
+.bento-groupement-rail{position:fixed;z-index:70;top:clamp(95px,26vh,290px);right:0;display:grid;grid-template-columns:44px minmax(0,1fr);width:min(180px,calc(100vw - 12px));align-items:start;transform:translateX(calc(100% - 44px));transition:transform .23s ease}
 .bento-groupement-rail.is-open{transform:translateX(0)}
 .bento-groupement-rail .quick-links-toggle{writing-mode:vertical-rl;min-height:152px;padding:12px 9px;border:0;border-radius:10px 0 0 10px;background:#6e47ab;color:#fff;font:650 .8rem/1.2 system-ui}
 .bento-groupement-rail:not(.is-open) .quick-links-panel{visibility:hidden}
@@ -61,8 +61,16 @@
 .bento-groupement-rail .quick-links-heading{justify-content:space-between}
 .bento-groupement-rail .quick-links-heading h3{position:static;width:auto;height:auto;margin:0;clip-path:none;white-space:normal;font-size:1.26rem;color:#211a35}
 .bento-groupement-rail .quick-links-close,.bento-groupement-rail .quick-links-admin>summary{width:auto;height:auto;border:1px solid #e4daef;border-radius:10px;background:#f4eefb;color:#4e2c83;font:inherit;font-weight:650;padding:9px 13px}
-.bento-groupement-rail .quick-links-list{justify-items:stretch}
-.bento-groupement-rail .quick-links-list a{display:block;width:auto;height:auto;padding:12px;border-radius:10px;font-size:.9rem;line-height:1.4}
+.bento-groupement-rail.is-managing{width:min(400px,calc(100vw - 12px))}
+.bento-groupement-rail:not(.is-managing) .quick-links-panel{padding:9px}
+.bento-groupement-rail:not(.is-managing) .quick-links-heading h3{font-size:.9rem}
+.bento-groupement-rail:not(.is-managing) .quick-links-close{padding:4px 8px}
+.bento-groupement-rail .quick-links-list{grid-template-columns:repeat(2,minmax(0,1fr));justify-items:stretch;gap:6px}
+.bento-groupement-rail.is-managing .quick-links-list{grid-template-columns:repeat(auto-fit,minmax(50px,1fr))}
+.bento-groupement-rail .quick-links-empty{grid-column:1 / -1}
+.bento-groupement-rail .quick-link-logo{width:42px;height:42px}
+.bento-groupement-rail .quick-link-logo img{width:40px;height:40px;max-width:40px;max-height:40px}
+.bento-groupement-rail .quick-links-list a{display:grid;place-items:center;width:auto;height:50px;padding:3px;border-radius:10px;font-size:.9rem;line-height:1.4}
 .bento-groupement-rail .quick-links-list small{display:block;color:#635773}
 .bento-groupement-rail .quick-links-admin>summary{margin:0;font-size:.9rem}
 
