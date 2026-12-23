@@ -7,13 +7,16 @@ export function registerTemperatures({app,db,auth,ready,admin,csrf,viewUniverse,
  const read=[auth,ready,viewUniverse(universe)],write=[...read,csrf];
  const validMonth=m=>{if(typeof m!=='string'||!/^20\d{2}-(0[1-9]|1[0-2])$/.test(m))throw fail(400,'Mois invalide.');return m;};
  // Explicit Render assessments are read compatibly, without rewriting historical rows.
- const validationColumn=assessmentCompatibility?"COALESCE(validation,CASE assessment WHEN 'ok' THEN 'V' WHEN 'problem' THEN 'X' END) AS validation":'validation';
+ const validationColumn=assessmentCompatibility?"COALESCE(to_jsonb(c)->>'validation', CASE to_jsonb(c)->>'assessment' WHEN 'ok' THEN 'V' WHEN 'problem' THEN 'X' END) AS validation":'validation';
+ const commentVersion=assessmentCompatibility
+  ? "(to_jsonb(c)->>'revision')::integer AS revision, (to_jsonb(c)->>'updated_at')::timestamptz AS updated_at"
+  : 'revision, updated_at';
  const asStamp="to_char(recorded_at AT TIME ZONE 'UTC','YYYY-MM-DD HH24:MI:SS')";
  app.get('/api/quality/temperatures',...read,async(req,res)=>{
   const month=validMonth(req.query.month),sensors=(await db.query('SELECT * FROM temperature_sensors ORDER BY name,id')).rows;
   // Use complete retained episodes so validation survives midnight/month boundaries.
   const readings=(await db.query(`SELECT sensor_id,${asStamp} AS time,value FROM temperature_readings WHERE recorded_at>=now()-interval '3 years' ORDER BY sensor_id,recorded_at`)).rows;
-  const comments=(await db.query(`SELECT id,sensor_id,to_char(happened_at AT TIME ZONE 'UTC','YYYY-MM-DD HH24:MI:SS') AS happened_at,text,${validationColumn},revision,created_at,updated_at,operator_name FROM temperature_comments WHERE happened_at>=now()-interval '3 years' ORDER BY created_at,id`)).rows;
+  const comments=(await db.query(`SELECT id,sensor_id,to_char(happened_at AT TIME ZONE 'UTC','YYYY-MM-DD HH24:MI:SS') AS happened_at,text,${validationColumn},${commentVersion},created_at,operator_name FROM temperature_comments c WHERE happened_at>=now()-interval '3 years' ORDER BY created_at,id`)).rows;
   const summaries=sensors.map(s=>{
    const all=readings.filter(r=>r.sensor_id===s.id).map(r=>[r.time,r.value]);
    const list=all.filter(r=>parisStamp(r[0]).slice(0,7)===month),events=reviewedExcursions(all,comments.filter(c=>c.sensor_id===s.id),s.low_threshold,s.high_threshold);
@@ -21,7 +24,12 @@ export function registerTemperatures({app,db,auth,ready,admin,csrf,viewUniverse,
    return {...s,...summary,excursionCount:events.filter(e=>parisStamp(e.start).slice(0,7)<=month&&parisStamp(e.last).slice(0,7)>=month).length,days:summary.days.map(d=>({...d,validation:validations.get(d.date)||null}))};
   });
   const imports=(await db.query('SELECT id,file_name,imported_at,operator_name,added,ignored,first_reading,last_reading FROM temperature_imports ORDER BY imported_at DESC LIMIT 8')).rows;
-  const references=(await db.query("SELECT s.collaborator_name,u.name,u.active FROM quality_services s LEFT JOIN users u ON u.id=s.collaborator_id WHERE regexp_replace(lower(translate(s.service,'âàäéèêëîïôöùûüç','aaaeeeeiioouuuc')),'[^a-z]','','g')='chainedufroid'")).rows;
+  const references=(await db.query("SELECT s.collaborator_name,u.name,u.active FROM quality_services s LEFT JOIN users u ON u.id=s.collaborator_id WHERE regexp_replace(lower(translate(s.service,'âàäéèêëîïôöùûüç','aaaeeeeiioouuuc')),'[^a-z]','','g')='chainedufroid'").catch(error=>{
+   // Older Scalingo schemas can lack the optional service directory.
+   if(!assessmentCompatibility||!['42P01','42703'].includes(error.code))throw error;
+   console.warn('Temperature service directory schema unavailable:',error.code);
+   return {rows:[]};
+  })).rows;
   const daily=(await db.query(`WITH samples AS (
    SELECT sensor_id,recorded_at,recorded_at AT TIME ZONE 'Europe/Paris' AS local_time,
    EXTRACT(EPOCH FROM recorded_at-lag(recorded_at) OVER(PARTITION BY sensor_id,(recorded_at AT TIME ZONE 'Europe/Paris')::date ORDER BY recorded_at)) AS gap
@@ -35,7 +43,7 @@ export function registerTemperatures({app,db,auth,ready,admin,csrf,viewUniverse,
  app.get('/api/quality/temperatures/:sensor',...read,async(req,res)=>{
   const month=validMonth(req.query.month),sensor=(await db.query('SELECT * FROM temperature_sensors WHERE id=$1',[req.params.sensor])).rows[0];if(!sensor)throw fail(404,'Sonde introuvable.');
   const all=(await db.query(`SELECT ${asStamp} AS time,value FROM temperature_readings WHERE sensor_id=$1 AND recorded_at>=now()-interval '3 years' ORDER BY recorded_at`,[sensor.id])).rows.map(r=>[r.time,r.value]);
-  const comments=(await db.query(`SELECT id,to_char(happened_at AT TIME ZONE 'UTC','YYYY-MM-DD HH24:MI:SS') AS happened_at,text,${validationColumn},revision,created_at,updated_at,operator_name FROM temperature_comments WHERE sensor_id=$1 AND happened_at>=now()-interval '3 years' ORDER BY created_at,id`,[sensor.id])).rows;
+  const comments=(await db.query(`SELECT id,to_char(happened_at AT TIME ZONE 'UTC','YYYY-MM-DD HH24:MI:SS') AS happened_at,text,${validationColumn},${commentVersion},created_at,operator_name FROM temperature_comments c WHERE sensor_id=$1 AND happened_at>=now()-interval '3 years' ORDER BY created_at,id`,[sensor.id])).rows;
   const events=reviewedExcursions(all,comments,sensor.low_threshold,sensor.high_threshold).filter(e=>parisStamp(e.start).slice(0,7)<=month&&parisStamp(e.last).slice(0,7)>=month);
   const readings=all.filter(r=>parisStamp(r[0]).slice(0,7)===month);const gaps=[];for(let i=1;i<all.length;i++){const seconds=(stampMs(all[i][0])-stampMs(all[i-1][0]))/1000;if(seconds>900&&parisStamp(all[i][0]).slice(0,7)>=month&&parisStamp(all[i-1][0]).slice(0,7)<=month)gaps.push({start:all[i-1][0],end:all[i][0],seconds});}
   res.json({sensor,month,readings,events,gaps});
