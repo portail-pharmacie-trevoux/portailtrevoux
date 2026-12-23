@@ -1,4 +1,4 @@
-import {renderScheduleDay} from './schedule-day.js?v=20261201-planning';
+import {renderScheduleDay,mealIcon} from './schedule-day.js?v=20261223-week-meals';
 import {showScheduleMenu,mountSchedulePosts} from './schedule-tools.js?v=20261201-planning';
 
 const localDate = new Intl.DateTimeFormat('en-CA', {
@@ -68,6 +68,7 @@ export function mountScheduleReview(panels,{api,user,root,editScheduleDay,paintS
     {name:'Semaine', field:'Semaine', value:isoWeek(dateAt(today)), current:'Cette semaine'},
     {name:'Mois', field:'Mois', value:today.slice(0,7), current:'Ce mois'}
   ];
+  let weekSaving=false;
   for (const view of views) {
     const panel = byName(view.name), picker = find(panel, view.field);
     picker.value = view.value;
@@ -99,6 +100,7 @@ export function mountScheduleReview(panels,{api,user,root,editScheduleDay,paintS
               if(timeline.isConnected&&requestId===currentRequest){
                 const scrollTop=timeline.querySelector('.schedule-timeline-scroll')?.scrollTop??0;
                 await redraw();
+                root.dispatchEvent(new Event('schedule-day-written'));
                 const updated=output.querySelector('.schedule-timeline-scroll');
                 if(updated&&requestId===currentRequest+1)updated.scrollTop=scrollTop;
               }
@@ -108,9 +110,113 @@ export function mountScheduleReview(panels,{api,user,root,editScheduleDay,paintS
           });
         }catch(error){if(currentRequest===requestId&&root.isConnected)output.replaceChildren(element('p',error.message,'error'));}
       } else if (view.name === 'Semaine') {
-        const monday = weekMonday(picker.value);
-        const dates = Array.from({length:7}, (_, i) => dayHeading.format(moveDay(monday,i)));
-        output.append(table(['Collaborateur', ...dates, 'Total heures', 'Tickets restaurant'], 'Aucun horaire saisi.'));
+        const monday=weekMonday(picker.value);
+        const days=Array.from({length:7},(_,i)=>moveDay(monday,i).toISOString().slice(0,10));
+        const week=days[0],scope=root.dataset.scheduleScope==='mine'?'mine':'team';
+        const status=element('p','Chargement du planning…','field-note');
+        status.setAttribute('role','status');
+        output.append(status);
+        const current=()=>currentRequest===requestId&&root.isConnected;
+        try{
+          const [data,posts,templates]=await Promise.all([
+            api('/api/schedule?week='+week+'&scope='+scope),api('/api/schedule-posts'),
+            user.role==='admin'?api('/api/schedule-templates'):Promise.resolve([])
+          ]);
+          if(!current())return;
+          const editable=user.role==='admin'&&data.canEdit===true;
+          status.textContent='';
+          const controls=[];
+          const save=async(path,payload,message)=>{
+            if(weekSaving||!current())return;
+            weekSaving=true;
+            const disabled=controls.map(control=>control.disabled);
+            controls.forEach(control=>control.disabled=true);
+            try{
+              await api('/api/schedule/'+week+path,'POST',{...payload,revision:data.revision});
+              if(current()){
+                await redraw();
+                if(requestId===currentRequest+1)output.querySelector('[role=status]').textContent=message;
+                root.dispatchEvent(new Event('schedule-week-written'));
+              }
+            }catch(error){
+              if(current())status.textContent=error.message;
+              throw error;
+            }finally{
+              weekSaving=false;
+              controls.forEach((control,i)=>control.disabled=disabled[i]);
+            }
+          };
+          if(editable){
+            const actions=element('div','','module-review-nav'),label=element('label','Semaine type ');
+            const model=element('select');
+            model.append(new Option('Choisir un modèle',''));
+            for(const template of templates)model.append(new Option(template.name,String(template.id)));
+            label.append(model);
+            const locked=Object.values(data.lockedDays||{}).some(Boolean);
+            const apply=button('Coller la semaine type',async()=>{
+              const template=templates.find(item=>String(item.id)===model.value);
+              if(!template||locked||weekSaving)return;
+              if(!confirm('Coller « '+template.name+' » dans le brouillon de la semaine du '+dayHeading.format(monday)+' ? Le modèle remplacera les journées des collaborateurs concernés. Leurs tickets restaurant et heures réalisées seront remis à zéro. La version publiée ne change qu’à la prochaine publication.'))return;
+              try{
+                await save('/apply-template',{templateId:template.id,templateRevision:template.revision},'Semaine type collée dans le brouillon.');
+              }catch{}
+            });
+            model.disabled=locked||!templates.length;
+            apply.disabled=true;
+            model.onchange=()=>{apply.disabled=!model.value||locked;};
+            controls.push(model,apply);
+            actions.append(label,apply);
+            if(locked)actions.append(element('p','Une journée est verrouillée. Dévalidez-la avant de coller un modèle.','field-note'));
+            else if(!templates.length)actions.append(element('p','Aucun modèle enregistré.','field-note'));
+            output.append(actions);
+          }
+          const grid=table(['Collaborateur',...days.map(day=>dayHeading.format(dateAt(day))),'Total de la semaine'],'Aucun collaborateur dans cette vue.');
+          const body=grid.tBodies[0];
+          if(data.people.length)body.replaceChildren();
+          const entries=new Map(data.entries.map(entry=>[entry.userId+':'+entry.day,entry]));
+          const postById=new Map(posts.map(post=>[post.id,post]));
+          const minutes=time=>{const [hour,minute]=time.split(':').map(Number);return hour*60+minute;};
+          const hours=value=>Math.floor(value/60)+' h'+(value%60?' '+String(value%60).padStart(2,'0'):'');
+          for(const person of data.people){
+            const row=body.insertRow(),name=element('th',person.name);
+            name.scope='row';row.append(name);
+            let total=0,tickets=0;
+            for(const day of days){
+              const cell=row.insertCell(),entry=entries.get(person.id+':'+day);
+              if(day===today)cell.classList.add('schedule-today');
+              const slots=element('div','','schedule-day '+(entry?.kind||'empty-day'));
+              if(entry){
+                slots.append(element('span',scheduleLabels[entry.kind]||entry.kind,'schedule-day-kind'));
+                for(const [index,[start,end]] of (entry.slots||[]).entries()){
+                  const kind=entry.slotKinds?.[index]||entry.kind,post=postById.get(entry.postIds?.[index]);
+                  const item=element('span',start+' – '+end+' · '+(scheduleLabels[kind]||kind)+(post?' · '+post.name:''),'schedule-slot '+kind);
+                  if(post&&kind==='travail')paintSchedulePost(item,post.color);
+                  if(entry.comments?.[index]){item.title=entry.comments[index];item.tabIndex=0;}
+                  slots.append(item);
+                  if(['travail','formation','ecole_cfa','reunion'].includes(kind))total+=minutes(end)-minutes(start);
+                }
+                for(const item of entry.durations||[])slots.append(element('span',(scheduleLabels[item.kind]||item.kind)+' · '+hours(item.minutes),'schedule-slot '+item.kind));
+              }else slots.append(element('span','—'));
+              cell.append(slots);
+              if(entry?.mealTicket)tickets++;
+              if(editable){
+                const label=element('label','','schedule-meal-ticket'),check=element('input');
+                check.type='checkbox';check.checked=!!entry?.mealTicket;check.disabled=!!data.lockedDays?.[day];
+                check.setAttribute('aria-label','Ticket restaurant · '+person.name+' · '+dayHeading.format(dateAt(day)));
+                label.title='Ticket restaurant';label.append(check,mealIcon());cell.append(label);
+                controls.push(check);
+                check.onchange=async()=>{
+                  if(weekSaving){check.checked=!!entry?.mealTicket;return;}
+                  try{await save('/meal-ticket',{userId:person.id,day,enabled:check.checked},'Ticket restaurant enregistré.');}
+                  catch{check.checked=!!entry?.mealTicket;}
+                };
+              }else if(entry?.mealTicket)cell.append(mealIcon('schedule-meal-mark'));
+            }
+            const totalCell=row.insertCell();totalCell.className='schedule-total';
+            totalCell.append(element('span',hours(total)),element('small',tickets+' ticket'+(tickets>1?'s':'')));
+          }
+          output.append(grid);
+        }catch(error){if(current())status.textContent=error.message;}
       } else {
         output.append(table(['Collaborateur','Heures','Congés','Autres absences','Tickets restaurant'], 'Aucun planning à récapituler pour ce mois.'));
       }
@@ -133,7 +239,12 @@ export function mountScheduleReview(panels,{api,user,root,editScheduleDay,paintS
       redraw();
     }),button('Suivant →',()=>advance(1)));
     picker.onchange = redraw;
+    if(view.name==='Semaine'){
+      root.addEventListener('schedule-scope-change',redraw);
+      root.addEventListener('schedule-day-written',redraw);
+    }
     if(view.name==='Jour'){
+      root.addEventListener('schedule-week-written',redraw);
       root.addEventListener('schedule-scope-change',redraw);
       root.addEventListener('schedule-posts-change',redraw);
       panel.querySelector('.module-review-table')?.remove();
