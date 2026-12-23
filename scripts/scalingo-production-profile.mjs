@@ -107,6 +107,7 @@ export async function checkProductionPrerequisites(db,initialAccessEmail,{menuOn
   return {ready:true,personalAdministrators:admins.filter(u=>u.email!=='admin-test@portailplus.invalid').length,dataWrites:0,jobsStarted:0};
  }finally{await c.query('ROLLBACK');c.release();}
 }
+const isTrainingAttestationWrite=req=>req.method==='POST'&&(req.path==='/api/quality/training/imports/analyze'||/^\/api\/quality\/training\/imports\/[a-f0-9-]{36}\/confirm$/i.test(req.path));
 export async function createScalingoProductionApp(db,env,adapters={}){
  const config=productionConfig(env,adapters);await checkProductionPrerequisites(db,config.initialAccessEmail,{menuOnly:config.menuOnly});config.dummyHash=await hashPassword(token());
  const {app,mailer,sync,connectionHealth}=createApp(db,config),gate=express();gate.disable('x-powered-by');
@@ -155,7 +156,7 @@ export async function createScalingoProductionApp(db,env,adapters={}){
     (['PUT','DELETE'].includes(req.method)&&/^\/api\/laboratories\/[1-9]\d*$/.test(path))||
     (['POST','DELETE'].includes(req.method)&&/^\/api\/laboratories\/[1-9]\d*\/logo$/.test(path));
    const musicRoute=['GET /api/music','HEAD /api/music','POST /api/music/proposals','POST /api/music/import','POST /api/music/export.csv','POST /api/music/delete-selected'].includes(request)||(req.method==='POST'&&/^\/api\/music\/proposals\/[1-9]\d*\/approve$/.test(path));
-   if(!musicRoute&&!laboratoryRead&&!laboratoryWrite&&!economicIndicators&&!newsRead&&!newsWrite&&!newsAutomations&&!referenceDocuments&&!qualityRead&&!(request==='POST /api/quality/temperatures/import'||(req.method==='POST'&&/^\/api\/quality\/temperatures\/(?:[a-z0-9._~-]|%[0-9a-f]{2})+\/comments$/.test(path))||(req.method==='PUT'&&/^\/api\/quality\/temperatures\/(?:[a-z0-9._~-]|%[0-9a-f]{2})+(?:\/comments\/[1-9]\d*)?$/.test(path)))&&!(req.method==='PUT'&&/^\/api\/quality\/errors\/[1-9]\d*(?:\/(?:notification|correction-note))?$/.test(path))&&request!=='POST /api/quality/errors/import-render'&&!qualityPublicationRoute&&!invitationRoute&&!invitationMailRoute&&!sessionRoute&&!pageOrAsset&&!calendarConnection&&!personalAgenda&&!merchandisingReview&&!merchandisingRoute&&!merchandisingPublications&&!freshDirectoryRoute(req))return res.status(503).json({error:'Seul le menu principal est disponible pour le moment.'});
+   if(!isTrainingAttestationWrite(req)&&!musicRoute&&!laboratoryRead&&!laboratoryWrite&&!economicIndicators&&!newsRead&&!newsWrite&&!newsAutomations&&!referenceDocuments&&!qualityRead&&!(request==='POST /api/quality/temperatures/import'||(req.method==='POST'&&/^\/api\/quality\/temperatures\/(?:[a-z0-9._~-]|%[0-9a-f]{2})+\/comments$/.test(path))||(req.method==='PUT'&&/^\/api\/quality\/temperatures\/(?:[a-z0-9._~-]|%[0-9a-f]{2})+(?:\/comments\/[1-9]\d*)?$/.test(path)))&&!(req.method==='PUT'&&/^\/api\/quality\/errors\/[1-9]\d*(?:\/(?:notification|correction-note))?$/.test(path))&&request!=='POST /api/quality/errors/import-render'&&!qualityPublicationRoute&&!invitationRoute&&!invitationMailRoute&&!sessionRoute&&!pageOrAsset&&!calendarConnection&&!personalAgenda&&!merchandisingReview&&!merchandisingRoute&&!merchandisingPublications&&!freshDirectoryRoute(req))return res.status(503).json({error:'Seul le menu principal est disponible pour le moment.'});
   }
   if(req.path.startsWith('/staging-')||req.path.startsWith('/api/staging-')||req.path==='/api/collaborateurs/import')return res.status(403).json({error:'Outil de préparation indisponible en production.'});
   const p=req.path,cap=config.capabilities;
@@ -223,7 +224,7 @@ export async function createScalingoProductionApp(db,env,adapters={}){
   if(config.menuOnly&&req.method==='POST'&&req.path==='/api/music/proposals')return app(req,res,next);
   next();
  });
- gate.use((req,res,next)=>req.method==='POST'&&(req.path==='/api/quality/training/imports/analyze'||/^\/api\/quality\/training\/imports\/[a-f0-9-]{36}\/confirm$/i.test(req.path))?next():universeBoundary(req,res,next));
+ gate.use((req,res,next)=>isTrainingAttestationWrite(req)?next():universeBoundary(req,res,next));
  registerScalingoAccountManagement(gate,app);
  registerScalingoEmployeeRecords({gate,db,adminAuth:scalingoAdminAuth(db,config.allowsPortalUser),origin:config.origin,secret:config.secret,isAllowedOrigin:o=>scalingoAllowedOrigins.includes(o),accountManagement:true});
  gate.use(app);gate.use((e,req,res,next)=>res.status(e.status||500).json({error:e.status?e.message:'Opération Scalingo impossible.',...(e.code?{code:e.code}:{})}));
