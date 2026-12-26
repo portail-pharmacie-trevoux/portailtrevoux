@@ -155,12 +155,21 @@ export async function renderEconomicIndicators({container,api,isAdmin,isCurrent}
       disclosure.append(element('summary','Détail MDL · '+monthName(current.month)));
       const table=element('table');
       table.setAttribute('aria-label','Détail MDL');
+      const header=table.createTHead().insertRow();
+      for(const heading of ['Tranche','Montant','Part du CA total SMR']){
+        const column=element('th',heading);
+        column.scope='col';
+        header.append(column);
+      }
+      const total=mdlByMonth[current.month][0];
+      const percent=new Intl.NumberFormat('fr-FR',{style:'percent',minimumFractionDigits:2,maximumFractionDigits:2});
       const detailBody=table.createTBody();
       mdlByMonth[current.month].forEach((amount,index)=>{
         const detailRow=detailBody.insertRow(),label=element('th',mdlLabels[index]);
         label.scope='row';
         detailRow.append(label);
         detailRow.insertCell().textContent=format.format(amount);
+        detailRow.insertCell().textContent=total>0?percent.format(amount/total):'—';
       });
       disclosure.append(table);
       const cell=body.insertRow().insertCell();
