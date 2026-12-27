@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import express from 'express';
-import {answerChuck,chuckSummary,coverage,registerChuckAssistant} from '../chuck-assistant.mjs';
+import {answerChuck,chuckSummary,coverage,registerChuckAssistant,staffingTargets} from '../chuck-assistant.mjs';
 import {dailyQuotes,quoteForDate,replyTitle,ordinaryReplyTitle,replyTitlePrefix} from '../public/chuck-model.js';
 import {scalingoHomepage} from '../scripts/scalingo-retired-calculations-preview.mjs';
 const employee={id:12,role:'employee',permissions_configured:true,rights:['Emplois du temps','Procédures','Formations','Laboratoires','Contacts utiles']};
@@ -52,5 +52,7 @@ test('routes require authentication, changed password and CSRF; no mutation endp
  assert.equal((await fetch(base+'/summary',{method:'DELETE',headers:{'x-user':'yes'}})).status,404);assert.equal(count,2);
 });
 test('Bento entrypoint loads assistant stylesheet and versioned app without adding a tile',()=>{
- const home=scalingoHomepage({bento:true});assert.match(home,/chuck-assistant\.css/);assert.match(home,/app\.js\?v=20261227-chuck-support/);assert.doesNotMatch(home,/data-universe="Chuck/);
+ const home=scalingoHomepage({bento:true});assert.match(home,/chuck-assistant\.css/);assert.match(home,/app\.js\?v=20261227-chuck-simple/);assert.doesNotMatch(home,/data-universe="Chuck/);
 });
+
+test('staffing accepts thresholds from the free question without numeric controls',()=>{assert.deepEqual(staffingTargets({question:'Analyse des effectifs, 5 personnes au comptoir et 1 pharmacien au comptoir'}),{counterTarget:5,pharmacistTarget:1}); assert.deepEqual(staffingTargets({question:'Analyse des effectifs'}),{counterTarget:null,pharmacistTarget:null});assert.equal(staffingTargets({question:'99 personnes au comptoir'}).counterTarget,null);});

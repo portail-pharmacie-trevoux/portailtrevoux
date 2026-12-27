@@ -135,7 +135,7 @@ function ensureChuck(){
  const isCurrent=()=>session?.user.id===id&&!session.user.mustChange&&session.features?.chuckAssistant===true&&generation===chuckGeneration;
  const tileFor=name=>[...document.querySelectorAll('.grid .tile')].find(tile=>tile.dataset.universe===name);
  const canNavigate=name=>isCurrent()&&tileAllowed(name)&&!!tileFor(name)&&!tileFor(name).classList.contains('hidden')&&!tileFor(name).disabled;
- void import('/chuck-assistant.js?v=20261227-computer').then(module=>{if(isCurrent())chuckMount=module.mountChuck({api,user,isCurrent,canNavigate,navigate:name=>{if(canNavigate(name))tileFor(name).click();}});}).catch(()=>{});
+ void import('/chuck-assistant.js?v=20261227-simple').then(module=>{if(isCurrent())chuckMount=module.mountChuck({api,user,isCurrent,canNavigate,navigate:name=>{if(canNavigate(name))tileFor(name).click();}});}).catch(()=>{});
 }
 function node(tag,text='',cls=''){const e=document.createElement(tag);e.textContent=text;if(cls)e.className=cls;return e;}
 async function api(path,method='GET',data){

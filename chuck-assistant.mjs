@@ -64,6 +64,13 @@ export function coverage(rows){
   return {day,parts};
  });
 }
+export function staffingTargets(body){
+ const q=norm(body?.question);
+ const ct=q.match(/\b(\d{1,2})\s*(?:personnes?|collaborateurs?|operateurs?)?\s*(?:au\s+)?comptoir\b/);
+ const pt=q.match(/\b(\d{1,2})\s*pharmacien(?:s|nes?)?\b/);
+ const valid=(value,max)=>Number.isInteger(value)&&value>=1&&value<=max?value:null;
+ return {counterTarget:valid(body?.counterTarget,30)??valid(ct?Number(ct[1]):null,30),pharmacistTarget:valid(body?.pharmacistTarget,15)??valid(pt?Number(pt[1]):null,15)};
+}
 async function staffing(db,day,body){
  const start=monday(day),end=datePlus(start,35);
  const {rows}=await db.query(`SELECT e.value->>'day' AS day,e.value->'slots' AS slots,e.value->'slotKinds' AS slot_kinds,e.value->>'kind' AS kind,
@@ -73,14 +80,13 @@ async function staffing(db,day,body){
   WHERE w.week>=$1::date AND w.week<$2::date AND w.published_at IS NOT NULL`,[start,end]);
  const days=coverage(rows).filter(d=>d.day>=day&&d.day<datePlus(day,28));
  if(!days.length)return result('Aucun créneau de travail publié trouvé sur les quatre semaines à venir.','Emplois du temps');
- const target=Number.isInteger(body.counterTarget)&&body.counterTarget>=1&&body.counterTarget<=30?body.counterTarget:null;
- const pt=Number.isInteger(body.pharmacistTarget)&&body.pharmacistTarget>=1&&body.pharmacistTarget<=15?body.pharmacistTarget:null;
+ const {counterTarget:target,pharmacistTarget:pt}=staffingTargets(body);
  const items=days.map(d=>{
   const low=d.parts.filter(s=>(target!==null&&s.counter<target)||(pt!==null&&s.pharmacists<pt));
   const min=Math.min(...d.parts.map(p=>p.counter)),max=Math.max(...d.parts.map(p=>p.counter)),pm=Math.min(...d.parts.map(p=>p.pharmacists));
   return d.day+' : '+min+' à '+max+' au comptoir, minimum '+pm+' pharmacien(s) au comptoir.'+(low.length?' À examiner : '+low.slice(0,6).map(s=>s.start+'–'+s.end+' ('+s.counter+'/'+s.pharmacists+')').join(', ')+(low.length>6?'…':''):'');
  });
- return result('Planning publié uniquement. '+(target||pt?'Les écarts sont calculés par rapport aux objectifs que vous avez saisis.':'Fixez les objectifs au comptoir et en pharmaciens pour repérer les écarts.')+' Les périodes sans créneau ne sont pas assimilées à un sous-effectif ; vérifier les heures d’ouverture, la fréquentation et les postes non renseignés. Aucune modification du planning.','Emplois du temps',items);
+ return result('Planning publié uniquement. '+(target||pt?'Les écarts sont calculés par rapport aux objectifs précisés dans votre question.':'Pour signaler les écarts, précisez vos objectifs dans votre question (par exemple : « effectifs, 5 personnes au comptoir et 1 pharmacien au comptoir »).')+' Les périodes sans créneau ne sont pas assimilées à un sous-effectif ; vérifier les heures d’ouverture, la fréquentation et les postes non renseignés. Aucune modification du planning.','Emplois du temps',items);
 }
 export async function answerChuck(db,user,body,day=parisDate(),{menuOnly=false}={}){
  const q=norm(body.question).trim();
