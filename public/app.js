@@ -148,7 +148,7 @@ async function api(path,method='GET',data){
   }catch(error){operation?.failure(error);throw error;}
 }
 function error(e){q('#global-message').textContent=e.message;}
-function showLogin(){clearChuck();q('.bento-agenda-today')?.remove();q('#portal-quick-links')?.remove();q('#google-connection-alert')?.remove();q('#whatsapp-button').disabled=true;q('#whatsapp-button').onclick=null;q('#whatsapp-status').textContent='';scheduleWeek='';scheduleScope='';scheduleData=null;scheduleRequest++;document.querySelectorAll('.tile-news,.tile-schedule,.tile-agenda,.daily-joke,.tile-celebrations,#universe-publications').forEach(e=>e.remove());q('#welcome-name').textContent='';session=null;currentUniverse=null;q('#home').classList.add('hidden');q('#detail').classList.add('hidden');q('#login').classList.remove('hidden');q('#logout').classList.add('hidden');q('#account').classList.add('hidden');q('#session-name').textContent='Espace sécurisé';document.querySelectorAll('dialog[open]').forEach(d=>d.close());q('#content').replaceChildren();people=[];}
+function showLogin(){q('#global-message').textContent='';clearChuck();q('.bento-agenda-today')?.remove();q('#portal-quick-links')?.remove();q('#google-connection-alert')?.remove();q('#whatsapp-button').disabled=true;q('#whatsapp-button').onclick=null;q('#whatsapp-status').textContent='';scheduleWeek='';scheduleScope='';scheduleData=null;scheduleRequest++;document.querySelectorAll('.tile-news,.tile-schedule,.tile-agenda,.daily-joke,.tile-celebrations,#universe-publications').forEach(e=>e.remove());q('#welcome-name').textContent='';session=null;currentUniverse=null;q('#home').classList.add('hidden');q('#detail').classList.add('hidden');q('#login').classList.remove('hidden');q('#logout').classList.add('hidden');q('#account').classList.add('hidden');q('#session-name').textContent='Espace sécurisé';document.querySelectorAll('dialog[open]').forEach(d=>d.close());q('#content').replaceChildren();people=[];}
 function showHome(){
   const linksUserId=session.user.id,groupement=!!q('#home .bento-menu');
   if(groupement||!session.features?.menuOnly)void import('/portal-quick-links.js').then(module=>{if(session?.user.id===linksUserId&&!session.user.mustChange)void module.setupQuickLinks({api,userId:linksUserId,isAdmin:session.user.role==='admin',isCurrent:()=>session?.user.id===linksUserId&&!session.user.mustChange,groupement});}).catch(error);
@@ -161,7 +161,6 @@ function showHome(){
   applyTileVisibility();ensureChuck();
   if(q('#home .bento-menu'))void refreshBentoAgendaHome();
   if(session.features?.menuOnly){
-    q('#global-message').textContent='Revue des modules · Agenda Google connecté.';
     const week=q('#bento-week');
     if(week){
       const monday=mondayOf(parisDay());
