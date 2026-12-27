@@ -111,7 +111,7 @@ const administration = {
     'Attestations': ['Importer les attestations', 'Vérifier les attestations']
   },
   "Outils d'aide aux commandes": {
-    'Suivi': ['Commande programmée', 'Trier par numéro', 'Importer depuis Excel', 'Exporter en Excel', 'Configurer Ente Auth ou la fiche de codes'],
+    'Suivi': ['Importer depuis Excel', 'Exporter en Excel'],
     'Commande programmée': ['Enregistrer', 'Suspendre', 'Supprimer la commande']
   },
   'Contacts utiles': {
@@ -180,6 +180,7 @@ function emptyTable(headers, message) {
 
 export function renderModuleReview(container, universe, scheduleContext) {
   const sections = modules[universe];
+  const orders = universe === "Outils d'aide aux commandes";
   if (!sections) return false;
   const heading = element('p', universe==='Emplois du temps'?'Les créneaux saisis dans la vue Jour sont enregistrés en brouillon. Les vues Semaine et Mois restent en aperçu.':'Revue de l’architecture · Les champs servent à tester la présentation et ne sont pas enregistrés.', 'module-review-note');
   const navigation = element('nav', '', 'module-review-nav');
@@ -316,7 +317,8 @@ export function renderModuleReview(container, universe, scheduleContext) {
     }
     (scheduleContext?.user.role==='admin'?scopes.lastElementChild:scopes.firstElementChild).onclick();
     root.append(heading,leaveRow,navigation,scopes,content);
-  }else root.append(heading,navigation,content);
+  }else if(orders) root.append(content);
+  else root.append(heading,navigation,content);
   container.replaceChildren(root);
   if (universe === "Outils d'aide au merchandising") {
     void import('/merchandising-review.js').then(({mountMerchandisingReview}) => mountMerchandisingReview(panels, select)).catch(() => {
