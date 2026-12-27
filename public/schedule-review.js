@@ -245,6 +245,19 @@ export function mountScheduleReview(panels,{api,user,root,editScheduleDay,paintS
             output.append(actions);
           }
           const grid=table(['Collaborateur',...days.map(day=>dayHeading.format(dateAt(day))),'Total de la semaine'],'Aucun collaborateur dans cette vue.');
+          const dayView=panels.find(entry=>entry.name==='Jour');
+          const dayPicker=find(dayView.panel,'Date');
+          days.forEach((day,index)=>{
+            const header=grid.tHead.rows[0].cells[index+1];
+            const openDay=button(header.textContent,()=>{
+              dayPicker.value=day;
+              dayView.button.click();
+              dayPicker.dispatchEvent(new Event('change'));
+              dayPicker.focus();
+            });
+            openDay.setAttribute('aria-label','Afficher le planning du '+fullDayHeading.format(dateAt(day)));
+            header.replaceChildren(openDay);
+          });
           const body=grid.tBodies[0];
           if(data.people.length)body.replaceChildren();
           const entries=new Map(data.entries.map(entry=>[entry.userId+':'+entry.day,entry]));
