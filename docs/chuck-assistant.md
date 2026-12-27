@@ -12,8 +12,7 @@ déconnexion. Le compteur évite le double comptage d'un message non lu qui atte
   pas répondu en utilisant « Répondre ». Aucun ancien message n'est classé
   automatiquement. Pas de sondage tant qu'il n'existe pas dans cette version.
 - Consultation guidée : horaires publiés personnels, procédures et références
-  (métadonnées), laboratoires, contacts utiles si le module est effectivement
-  ouvert. Le panneau indique les limites et ouvre les sources autorisées.
+  (métadonnées), laboratoires, contacts utiles selon le droit de consultation, même si la vue du module est encore en préparation. Le panneau indique les limites et ouvre les sources autorisées.
 - Administrateurs : couverture comptoir des quatre semaines à venir à partir
   des plannings publiés, cibles saisies dans le panneau. Le calcul ignore les
   formations, absences et réunions, n'infère pas d'heure d'ouverture et ne
@@ -35,3 +34,15 @@ déconnexion. Le compteur évite le double comptage d'un message non lu qui atte
   champ titre existant. Fonction activée uniquement dans le profil Scalingo.
 
 Tests ciblés : `node --test tests/chuck-assistant.test.mjs tests/news-title.test.mjs tests/news-replies.test.mjs tests/news-threads.test.mjs`.
+
+## Assistance locale élargie
+
+Les questions de dépannage sont reconnues par thème (imprimantes, réseau,
+logiciel, TPE, robot, téléphonie, maintenance). Chuck rapproche uniquement les
+fiches actives de Contacts utiles et les titres de procédures selon les droits
+du compte. Les coordonnées sont lues dans la base de Portail+ ; aucun numéro
+n’est inventé. Un contact informatique général est explicitement distingué d’un
+spécialiste. Les conseils de dépannage sont prédéfinis et génériques. Le sujet
+du dernier échange est conservé dans le panneau ouvert, pas dans la base.
+
+Aucun appel à un modèle externe ni API payante.

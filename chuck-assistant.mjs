@@ -1,6 +1,7 @@
 // Portail+ local assistant: intentionally no model, external calls, file reads,
 // generic SQL/URL dispatch, employee records, orders, health data or message bodies.
 import {canAccess} from './security.mjs';
+import {findSupportIntent,answerSupport} from './chuck-support.mjs';
 import {newsDeadline} from './news.mjs';
 import {replyTitlePrefix,parisDate,quoteForDate} from './public/chuck-model.js';
 const safeCount=v=>Number.isSafeInteger(Number(v))&&Number(v)>=0?Number(v):0;
@@ -83,7 +84,11 @@ async function staffing(db,day,body){
 }
 export async function answerChuck(db,user,body,day=parisDate(),{menuOnly=false}={}){
  const q=norm(body.question).trim();
- if(protectedQuestion(q))return blocked();
+ // A malfunction of an identified device can be answered without examining any patient or employee data.
+ const support=findSupportIntent(q,body.contextTopic);
+ if(protectedQuestion(q)&&!support)return blocked();
+ if(protectedQuestion(q)&&support?.id==='contact')return blocked();
+ if(support)return answerSupport(db,user,support,{contactOnly:support.id==='contact'});
  if(/\b(citation|blague|pensee)\b/.test(q))return result(quoteForDate(day));
  if(/\b(effectif|effectifs|renfort|sureffectif|sous.effectif|couverture|personnel|comptoirs?)\b/.test(q)){
   if(user.role!=='admin'||!canAccess(user,'Emplois du temps'))return noAccess();
@@ -126,14 +131,13 @@ export async function answerChuck(db,user,body,day=parisDate(),{menuOnly=false}=
  }
  if(/\b(contacts?|telephone|coordonnees|email)\b/.test(q)){
   if(!canAccess(user,'Contacts utiles'))return noAccess();
-  if(menuOnly)return result('La consultation des contacts n’est pas encore ouverte sur cette version de Portail+.','Contacts utiles');
-  const {rows}=await db.query('SELECT name,scope,phone,email FROM useful_contacts WHERE active=TRUE ORDER BY lower(name) LIMIT 500');
+  const {rows}=await db.query('SELECT name,scope,person,phone,email FROM useful_contacts WHERE active=TRUE ORDER BY lower(name) LIMIT 500');
   const found=matches(rows,q,['name','scope']);
-  return result(found.length?'Contacts utiles enregistrés :':'Aucun contact correspondant trouvé.','Contacts utiles',found.map(r=>[r.name,r.scope,r.phone,r.email].filter(Boolean).join(' · ')));
+  return result(found.length?'Contacts utiles enregistrés :':'Aucun contact correspondant trouvé.','Contacts utiles',found.map(r=>[r.name,r.person,r.scope,r.phone,r.email].filter(Boolean).join(' · ')));
  }
  if(/\b(merchandising|promotion|promotions)\b/.test(q))return canAccess(user,"Outils d'aide au merchandising")?result('Consultez les opérations et les emplacements dans votre espace merchandising.',"Outils d'aide au merchandising"):noAccess();
  if(/\b(challenge|challenges)\b/.test(q))return canAccess(user,'Challenges')?result('Consultez les challenges auxquels vous avez accès, sans modifier les résultats.','Challenges'):noAccess();
- return result('Je suis actuellement un assistant local à Portail+. Je peux vous renseigner sur vos rappels, horaires, contacts, procédures, documents et laboratoires selon vos droits. Reformulez votre question en précisant l’univers. Le dialogue IA libre n’est pas encore connecté.');
+ return result('Je suis actuellement un assistant local à Portail+. Je peux vous renseigner sur vos rappels, horaires, contacts, procédures, documents et laboratoires selon vos droits. Reformulez votre question en précisant l’univers. Les réponses sont locales, sans API payante. Reformulez si un sujet n’est pas reconnu.');
 }
 export function registerChuckAssistant({app,db,auth,ready,csrf,fail,menuOnly=false}){
  app.get('/api/chuck/summary',auth,ready,async(req,res)=>res.set('Cache-Control','private, no-store').json(await chuckSummary(db,req.auth)));

@@ -19,11 +19,11 @@ test('summary uses only the signed-in recipient and personal pending tasks; badg
  assert.deepEqual(queries[1].args,[12,'2026-12-27']);assert.match(queries[1].sql,/calendar_task_done:/);
  for(const {sql} of queries){assert.doesNotMatch(sql,/INSERT|UPDATE|DELETE|order_planning|employee_details|hr_documents/i);}
 });
-test('protected questions, employee staffing and economic analysis, unauthorized procedures and unavailable menu-only contacts do not read data',async()=>{
+test('protected questions, employee staffing and economic analysis, unauthorized procedures and unauthorized contacts do not read data',async()=>{
  for(const question of ['liste des commandes patients','fiche collaborateur','salaire','Quels sont les effectifs ?','chiffre d’affaires','efface les horaires patient']){
  const r=await answerChuck(noDb,employee,{question},'2026-12-27');assert.equal(r.source,null);}
  assert.equal((await answerChuck(noDb,{...employee,rights:[]},{question:'procédure hygiène'})).source,null);
- assert.match((await answerChuck(noDb,employee,{question:'contact assurance'},'2026-12-27',{menuOnly:true})).text,/pas encore ouverte/);
+ assert.match((await answerChuck(noDb,{...employee,rights:[]},{question:'contact assurance'},'2026-12-27',{menuOnly:true})).text,/pas le droit/);
 });
 test('questions use allowlisted read-only sources, only user’s published schedule and no private fields',async()=>{
  const db={query:async(sql,args)=>{assert.match(sql,/SELECT/);assert.doesNotMatch(sql,/draft|employee_details|hr_documents|order_planning|comment/i);
@@ -52,5 +52,5 @@ test('routes require authentication, changed password and CSRF; no mutation endp
  assert.equal((await fetch(base+'/summary',{method:'DELETE',headers:{'x-user':'yes'}})).status,404);assert.equal(count,2);
 });
 test('Bento entrypoint loads assistant stylesheet and versioned app without adding a tile',()=>{
- const home=scalingoHomepage({bento:true});assert.match(home,/chuck-assistant\.css/);assert.match(home,/app\.js\?v=20261227-chuck/);assert.doesNotMatch(home,/data-universe="Chuck/);
+ const home=scalingoHomepage({bento:true});assert.match(home,/chuck-assistant\.css/);assert.match(home,/app\.js\?v=20261227-chuck-support/);assert.doesNotMatch(home,/data-universe="Chuck/);
 });

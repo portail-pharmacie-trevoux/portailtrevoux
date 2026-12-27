@@ -6,7 +6,7 @@ export function mountChuck({api,user,isCurrent,navigate,canNavigate=()=>true}){
  const panel=el('aside','','chuck-panel');panel.id='chuck-panel';panel.hidden=true;panel.setAttribute('aria-label','Assistant Chuck Nourrice');
  const launcher=btn('',()=>setOpen(panel.hidden),'chuck-launcher');launcher.append(icon());launcher.setAttribute('aria-label','Ouvrir Chuck Nourrice');launcher.setAttribute('aria-expanded','false');launcher.setAttribute('aria-controls',panel.id);
  const badge=el('span','','chuck-badge');badge.hidden=true;launcher.append(badge);
- const header=el('header','','chuck-head'),title=el('div');title.append(el('strong','Chuck Nourrice'),el('small','Votre compagnon Portail+ · Lecture seule'));header.append(icon(),title,btn('×',()=>setOpen(false),'chuck-close'));
+ const header=el('header','','chuck-head'),title=el('div');title.append(el('strong','Chuck Nourrice'),el('small','Votre compagnon Portail+ · Local et lecture seule'));header.append(icon(),title,btn('×',()=>setOpen(false),'chuck-close'));
  header.lastChild.setAttribute('aria-label','Fermer Chuck Nourrice');
  const contents=el('div','','chuck-content'),greeting=el('h3','Bonjour '+String(user.name||'').trim().split(/\s+/)[0]+' !');
  const reminders=el('section','','chuck-reminders'),status=el('p','Chargement des rappels…','chuck-note');status.setAttribute('role','status');
@@ -17,19 +17,19 @@ export function mountChuck({api,user,isCurrent,navigate,canNavigate=()=>true}){
  const form=el('form','','chuck-form');form.setAttribute('data-ux-ignore','');
  const input=el('input');input.type='text';input.placeholder='Posez votre question à Chuck…';input.maxLength=350;input.required=true;input.setAttribute('aria-label','Votre question');input.autocomplete='off';
  const send=el('button','Envoyer','chuck-send');send.type='submit';form.append(input,send);
- const foot=el('p','Assistant local · Ne saisissez pas de données patient ou RH. Les questions ne sont pas conservées.','chuck-note');
+ const foot=el('p','Assistant local · Aucune API payante. Ne saisissez pas de données patient ou RH. Les questions ne sont pas conservées.','chuck-note');
  const targets=el('div','','chuck-targets');let counterTarget=null,pharmacistTarget=null;
  if(user.role==='admin'){
   const c=el('input'),p=el('input');for(const [field,min,max] of [[c,1,30],[p,1,15]]){field.type='number';field.min=min;field.max=max;field.step=1;field.placeholder='Non défini';}
   const l1=el('label','Objectif personnes au comptoir'),l2=el('label','Objectif pharmaciens au comptoir');l1.append(c);l2.append(p);
   targets.append(l1,l2,btn('Analyser les 4 prochaines semaines',()=>{counterTarget=c.value&&c.checkValidity()?Number(c.value):null;pharmacistTarget=p.value&&p.checkValidity()?Number(p.value):null;ask('Analyse des effectifs');}));
  }
- actions.append(btn('Mes messages',()=>ask('Mes messages non lus et réponses attendues')),btn('Mes actions',()=>ask('Mes actions à réaliser')));
+ actions.append(btn('Mes messages',()=>ask('Mes messages non lus et réponses attendues')),btn('Mes actions',()=>ask('Mes actions à réaliser')),btn('Aide matériel',()=>ask('Mon imprimante ne fonctionne pas, qui appeler ?')));
  if(canNavigate('Emplois du temps'))actions.append(btn('Mes horaires',()=>ask('Mes horaires')));
  if(user.role==='admin')actions.append(btn('Effectifs',()=>{targets.scrollIntoView({block:'nearest'});targets.querySelector('input')?.focus();}));
  contents.append(greeting,reminders,quote,el('h4','💡 Questions rapides'),actions,targets,output);
  panel.append(header,contents,form,foot);host.append(launcher,panel);document.body.append(host);
- let active=true,loading=false,asking=false,request=0;
+ let active=true,loading=false,asking=false,request=0,contextTopic=null;
  const current=()=>active&&isCurrent()&&host.isConnected;
  function openSource(source){if(current()&&canNavigate(source)){setOpen(false);navigate(source);}}
  function actionLink(text,source){return canNavigate(source)?btn(text,()=>openSource(source),'chuck-reminder-link'):el('span',text);}
@@ -60,7 +60,7 @@ export function mountChuck({api,user,isCurrent,navigate,canNavigate=()=>true}){
  function display(question,data){
   const turn=el('article','','chuck-turn');turn.append(el('p',question,'chuck-user'),el('p',data.text||'Aucune réponse disponible.','chuck-reply'));
   if(Array.isArray(data.items)&&data.items.length){const list=el('ul','','chuck-results');for(const item of data.items)list.append(el('li',String(item)));turn.append(list);}
-  if(typeof data.source==='string'&&canNavigate(data.source))turn.append(btn('Ouvrir la source',()=>openSource(data.source)));
+  for(const source of [...new Set([...(Array.isArray(data.sources)?data.sources:[]),data.source].filter(s=>typeof s==='string'))])if(canNavigate(source))turn.append(btn('Ouvrir '+(source==='Actualités'?'Messagerie':source),()=>openSource(source)));
   output.append(turn);
   while(output.childElementCount>8)output.firstElementChild.remove();
   turn.scrollIntoView({block:'nearest'});
@@ -68,7 +68,7 @@ export function mountChuck({api,user,isCurrent,navigate,canNavigate=()=>true}){
  async function ask(question){
   if(!current()||asking||!String(question).trim())return;
   asking=true;send.disabled=true;const id=++request;
-  try{const data=await api('/api/chuck/question','POST',{question:String(question).trim(),counterTarget,pharmacistTarget});if(current()&&id===request)display(question,data);}
+  try{const data=await api('/api/chuck/question','POST',{question:String(question).trim(),counterTarget,pharmacistTarget,contextTopic});if(current()&&id===request){contextTopic=typeof data.topic==='string'?data.topic:null;display(question,data);}}
   catch{if(current()&&id===request)display(question,{text:'Je ne peux pas répondre pour le moment. Réessayez.'});}
   finally{asking=false;if(current())send.disabled=false;}
  }
