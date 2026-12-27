@@ -1,0 +1,71 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import express from 'express';
+import {requestedWeek,opening,reviewWeek,validatePlanningSettings,loadPlanningWeek,loadPlanningTemplates} from '../chuck-planning.mjs';
+import {answerChuck,registerChuckAssistant} from '../chuck-assistant.mjs';
+const week='2026-12-28',monday=week,tuesday='2026-12-29',sat='2027-01-02';
+const settings={ordersAssignee:8,wholesaleAssignee:9,exceptions:{[tuesday]:null,'2026-12-31':[[510,1080]],'2027-01-01':[],sat:[]}};
+const row=(person,job,slots,posts,day=monday,kind='travail')=>({person,job,name:'Équipe '+person,day,kind,slots,posts});
+const fixed=(id,job,post,day=monday)=>row(id,job,[['08:30','19:30']],[post],day);
+test('date selection across ISO-year boundary and Sunday operational default',()=>{
+ assert.equal(requestedWeek('analyse le planning','2026-12-27'),week);
+ assert.equal(requestedWeek('semaine prochaine','2026-12-27'),week);
+ assert.equal(requestedWeek('semaine 53','2026-12-27'),week);
+ assert.equal(requestedWeek('semaine du 1 janvier','2026-12-27'),week);
+ assert.equal(requestedWeek('semaine 1 2027','2026-12-27'),'2027-01-04');
+ assert.equal(requestedWeek('analyse le planning 31/02/2027','2026-12-27'),null);
+});
+test('opening defaults and private exception settings validation',()=>{
+ assert.deepEqual(opening(monday),[[510,1170]]);assert.deepEqual(opening(sat),[[510,750],[870,1110]]);
+ assert.deepEqual(opening('2027-01-03'),[]);
+ const c=validatePlanningSettings({ordersAssignee:8,wholesaleAssignee:9,exceptionText:'2026-12-31 08:30-18:00\n2027-01-01 à confirmer'});
+ assert.deepEqual(opening('2026-12-31',c),[[510,1080]]);assert.equal(opening('2027-01-01',c),null);
+ assert.throws(()=>validatePlanningSettings({ordersAssignee:8,wholesaleAssignee:9,exceptionText:'2027-01-01 09:00-08:00'}));
+});
+test('all-post edge coverage, permanent pharmacist, counter core, midday and no-work gaps',()=>{
+ const rows=[fixed(1,'Pharmacien','Comptoir'),fixed(2,'Préparatrice','Comptoir'),fixed(3,'Préparatrice','PARA'),
+ row(4,'Pharmacien',[['10:00','12:00']],['Bureau']),row(5,'Pharmacien',[['08:30','19:30']],['Comptoir'],monday,'formation')];
+ const r=reviewWeek(rows,{week,settings});
+ const txt=r.items.join('\n');
+ assert.doesNotMatch(txt,/08:30–09:30 : comptoir/);assert.match(txt,/09:30–10:00 : comptoir 2\/5/);assert.match(txt,/12:30–14:30 : comptoir 2\/3/);
+ assert.match(txt,/Étudier une réaffectation au comptoir de Équipe 3/);
+ assert.match(txt,/29\/12 : horaires exceptionnels à confirmer/);
+ assert.match(txt,/pharmacien au comptoir 0\/1/); // all-day uncovered subsequent weekday
+ assert.doesNotMatch(txt,/Équipe 5/);assert.match(txt,/2[0-9]\/12/);
+});
+test('daily control and grossiste: role qualification, 1 h AM/45 min PM; 4 h consecutive orders',()=>{
+ const rows=[...Array.from({length:6},(_,i)=>fixed(i+1,i<2?'Pharmacien':'Préparatrice','Comptoir')),
+ row(7,'Pharmacien',[['08:00','08:45'],['14:00','14:45']],['ADM CONTROLE ORDO','ADM CONTROLE ORDO']),
+ row(9,'Rayonniste',[['07:30','08:30'],['15:00','15:45']],['RECEPTION COM GROSSISTE','RECEPTION COM GROSSISTE']),
+ row(8,'Préparateur',[['08:30','10:30'],['10:30','12:30']],['ADM COMMANDES PROG','ADM COMMANDES PROG'])];
+ const r=reviewWeek(rows,{week,settings});
+ const txt=r.items.join('\n');
+ assert.match(txt,/lundi 28\/12 : règles quotidiennes respectées/);
+ assert.doesNotMatch(txt,/Commandes programmées : plus long créneau/);
+ const split=[...rows.slice(0,-1),row(8,'Préparateur',[['08:30','10:30'],['11:00','13:00']],['ADM COMMANDES PROG','ADM COMMANDES PROG']),row(10,'Rayonniste',[['08:00','09:00']],['RECEPTION COM GROSSISTE'])];
+ const t=reviewWeek(split,{week,settings}).items.join('\n');
+ assert.match(t,/plus long créneau du responsable 120\/240/);assert.match(t,/hors personne habilitée/);
+});
+test('Saturday closure midday, edge thresholds each half-day and no assumed template parity',()=>{
+ const rows=[row(1,'Pharmacien',[['08:30','12:30'],['14:30','18:30']],['Comptoir','Comptoir'],sat),row(2,'Préparatrice',[['08:30','12:30'],['14:30','18:30']],['Comptoir','Comptoir'],sat)];
+ const r=reviewWeek(rows,{week,settings:{...settings,exceptions:{}},templateRows:[{name:'Semaine A',rows},{name:'Semaine B',rows}]});
+ assert.match(r.items.join('\n'),/08:30–09:30 : tous postes 2\/3/);assert.doesNotMatch(r.items.join('\n').split('samedi 02/01')[1],/12:30–14:30 :/);
+ assert.match(r.items.join('\n'),/Semaine A : 2 au comptoir, Semaine B : 2 au comptoir/);
+});
+test('review permissions and config save are distinct, admin-only; planning question never writes',async t=>{
+ const employee={id:1,role:'employee',rights:['Emplois du temps'],permissions_configured:true},admin={...employee,role:'admin'};
+ const noDb={query:async()=>assert.fail('Private or employee request must not query')};
+ for(const question of ['Analyse des effectifs','Analyse du planning et des patients','Paramétrer les règles de planning de Chuck'])assert.equal((await answerChuck(noDb,employee,{question},monday)).source,null);
+ assert.equal((await answerChuck(noDb,admin,{question:'Analyse des effectifs des patients'},monday)).source,null);
+ const queries=[];
+ const db={query:async(sql,args)=>{queries.push(sql);if(sql.includes('SELECT value'))return{rows:[{value:JSON.stringify(settings)}]};if(sql.includes('AS published,'))return{rows:[{published:true,has_draft:true,different:true}]};if(sql.includes('FROM schedule_weeks w'))return{rows:[fixed(1,'Pharmacien','Comptoir')]};if(sql.includes('FROM schedule_templates'))return{rows:[]};if(sql.includes('SELECT id FROM users'))return{rows:[{id:8},{id:9}]};if(sql.includes('INSERT INTO settings'))return{rows:[]};assert.fail(sql);}};
+ const reply=await answerChuck(db,admin,{question:'Analyse le planning de cette semaine'},monday);
+ assert.match(reply.text,/BROUILLON/);assert.match(reply.text,/aucune modification ni restriction de publication/);
+ assert.ok(queries.every(sql=>!/(INSERT|UPDATE|DELETE)/i.test(sql)));
+ const app=express();app.use(express.json());app.use((q,s,n)=>{q.auth=q.header('x-admin')?admin:employee;n();});const fail=(status,message)=>Object.assign(Error(message),{status});
+ registerChuckAssistant({app,db,auth:(q,s,n)=>n(),ready:(q,s,n)=>n(),csrf:(q,s,n)=>q.header('x-csrf-token')==='ok'?n():n(fail(403,'csrf')),fail});app.use((e,q,s,n)=>s.status(e.status||500).json({error:e.message}));
+ const server=app.listen(0);t.after(()=>server.close());const base='http://127.0.0.1:'+server.address().port+'/api/chuck/planning-settings';
+ const put=(adm,csrf)=>fetch(base,{method:'PUT',headers:{'content-type':'application/json',...(adm?{'x-admin':'yes'}:{}),'x-csrf-token':csrf},body:JSON.stringify({ordersAssignee:8,wholesaleAssignee:9,exceptionText:''})});
+ assert.equal((await put(false,'ok')).status,403);assert.equal((await put(true,'bad')).status,403);assert.equal((await put(true,'ok')).status,200);
+ assert.equal(queries.filter(sql=>sql.includes('INSERT INTO')).length,1);assert.match(queries.at(-1),/INSERT INTO settings/);
+});

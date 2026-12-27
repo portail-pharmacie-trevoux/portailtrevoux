@@ -50,6 +50,21 @@ export function mountChuck({api,user,isCurrent,navigate,canNavigate=()=>true}){
  function display(question,data){
   const turn=el('article','','chuck-turn');turn.append(el('p',question,'chuck-user'),el('p',data.text||'Aucune réponse disponible.','chuck-reply'));
   if(Array.isArray(data.items)&&data.items.length){const list=el('ul','','chuck-results');for(const item of data.items)list.append(el('li',String(item)));turn.append(list);}
+  if(data.planningConfig&&user.role==='admin'){
+   const cfg=data.planningConfig,box=el('div','','chuck-planning-settings');
+   const makeSelect=(caption,key)=>{const label=el('label',caption), select=el('select');select.setAttribute('aria-label',caption);
+    const empty=el('option','Choisir…');empty.value='';select.append(empty);
+    for(const p of cfg.people||[]){const o=el('option',p.name);o.value=String(p.id);select.append(o);}
+    select.value=String(cfg[key]||'');label.append(select);box.append(label);return select;};
+   const orders=makeSelect('Responsable des commandes programmées','ordersAssignee'),wholesale=makeSelect('Autre personne habilitée au déballage grossistes','wholesaleAssignee');
+   const label=el('label','Horaires exceptionnels (une date par ligne)'),exceptions=el('textarea');exceptions.setAttribute('aria-label','Horaires exceptionnels');exceptions.rows=4;exceptions.placeholder='2027-01-01 fermé ou à confirmer\n2027-01-02 08:30-12:30, 14:30-18:30';exceptions.value=cfg.exceptionText||'';label.append(exceptions);box.append(label);
+   const feedback=el('p','','chuck-note');feedback.setAttribute('role','status');
+   const save=btn('Enregistrer les paramètres',async()=>{if(!current()||!orders.value||!wholesale.value){feedback.textContent='Sélectionnez les deux responsables.';return;}save.disabled=true;
+    try{await api('/api/chuck/planning-settings','PUT',{ordersAssignee:Number(orders.value),wholesaleAssignee:Number(wholesale.value),exceptionText:exceptions.value});if(current())feedback.textContent='Paramètres enregistrés. Posez votre question sur le planning.';}
+    catch(e){if(current())feedback.textContent=e.message||'Paramètres non enregistrés.';}finally{if(current())save.disabled=false;}
+   });box.append(save,feedback);turn.append(box);
+  }
+
   for(const source of [...new Set([...(Array.isArray(data.sources)?data.sources:[]),data.source].filter(s=>typeof s==='string'))])if(canNavigate(source))turn.append(btn('Ouvrir '+(source==='Actualités'?'Messagerie':source),()=>openSource(source)));
   output.append(turn);
   while(output.childElementCount>8)output.firstElementChild.remove();

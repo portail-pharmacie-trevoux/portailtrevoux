@@ -3,6 +3,7 @@
 import {canAccess} from './security.mjs';
 import {findSupportIntent,answerSupport} from './chuck-support.mjs';
 import {newsDeadline} from './news.mjs';
+import {requestedWeek,reviewWeek,readPlanningSettings,loadPlanningWeek,loadPlanningTemplates,planningConfig,planningConfigKey,validatePlanningSettings} from './chuck-planning.mjs';
 import {replyTitlePrefix,parisDate,quoteForDate} from './public/chuck-model.js';
 const safeCount=v=>Number.isSafeInteger(Number(v))&&Number(v)>=0?Number(v):0;
 const norm=v=>String(v||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase('fr');
@@ -72,34 +73,37 @@ export function staffingTargets(body){
  return {counterTarget:valid(body?.counterTarget,30)??valid(ct?Number(ct[1]):null,30),pharmacistTarget:valid(body?.pharmacistTarget,15)??valid(pt?Number(pt[1]):null,15)};
 }
 async function staffing(db,day,body){
- const start=monday(day),end=datePlus(start,35);
- const {rows}=await db.query(`SELECT e.value->>'day' AS day,e.value->'slots' AS slots,e.value->'slotKinds' AS slot_kinds,e.value->>'kind' AS kind,
-  u.id AS person,u.job, (SELECT jsonb_agg(p.name ORDER BY j.ordinality) FROM jsonb_array_elements_text(CASE WHEN jsonb_typeof(e.value->'postIds')='array' THEN e.value->'postIds' ELSE '[]'::jsonb END) WITH ORDINALITY AS j(val,ordinality) LEFT JOIN schedule_posts p ON p.id::text=j.val) AS posts
-  FROM schedule_weeks w CROSS JOIN LATERAL jsonb_each(w.published) e
-  JOIN users u ON u.id::text=e.value->>'userId' AND u.active=TRUE
-  WHERE w.week>=$1::date AND w.week<$2::date AND w.published_at IS NOT NULL`,[start,end]);
- const days=coverage(rows).filter(d=>d.day>=day&&d.day<datePlus(day,28));
- if(!days.length)return result('Aucun créneau de travail publié trouvé sur les quatre semaines à venir.','Emplois du temps');
- const {counterTarget:target,pharmacistTarget:pt}=staffingTargets(body);
- const items=days.map(d=>{
-  const low=d.parts.filter(s=>(target!==null&&s.counter<target)||(pt!==null&&s.pharmacists<pt));
-  const min=Math.min(...d.parts.map(p=>p.counter)),max=Math.max(...d.parts.map(p=>p.counter)),pm=Math.min(...d.parts.map(p=>p.pharmacists));
-  return d.day+' : '+min+' à '+max+' au comptoir, minimum '+pm+' pharmacien(s) au comptoir.'+(low.length?' À examiner : '+low.slice(0,6).map(s=>s.start+'–'+s.end+' ('+s.counter+'/'+s.pharmacists+')').join(', ')+(low.length>6?'…':''):'');
- });
- return result('Planning publié uniquement. '+(target||pt?'Les écarts sont calculés par rapport aux objectifs précisés dans votre question.':'Pour signaler les écarts, précisez vos objectifs dans votre question (par exemple : « effectifs, 5 personnes au comptoir et 1 pharmacien au comptoir »).')+' Les périodes sans créneau ne sont pas assimilées à un sous-effectif ; vérifier les heures d’ouverture, la fréquentation et les postes non renseignés. Aucune modification du planning.','Emplois du temps',items);
+ const q=norm(body.question),week=requestedWeek(q,day);
+ if(!week)return result('Indiquez une semaine valide, par exemple « Analyse le planning du 28/12/2026 ».','Emplois du temps');
+ const mode=/\bbrouillon\b/.test(q)?'draft':/\bpublie(?:e)?\b/.test(q)?'published':null;
+ const settings=await readPlanningSettings(db);
+ const data=await loadPlanningWeek(db,week,mode);
+ if(!data.rows.length)return result('Aucun planning '+(data.mode==='draft'?'en brouillon':data.mode==='published'?'publié':'')+' disponible pour la semaine du '+week+'. Demandez une autre semaine ou choisissez le brouillon / planning publié.','Emplois du temps');
+ const templates=await loadPlanningTemplates(db,week);
+ const report=reviewWeek(data.rows,{week,settings,templateRows:templates});
+ const text='Semaine du '+week+' · '+(data.mode==='draft'?'BROUILLON (non publié ou différent de la publication)':'PLANNING PUBLIÉ')+'. '+(report.hasWork?(report.alerts?report.alerts+' point(s) à examiner.':'Aucun écart identifié par les règles configurées.'):'Aucun créneau de travail renseigné ; impossible d’évaluer la couverture.')+' Horaires habituels : lundi–vendredi 8h30–19h30 ; samedi deux plages, seuils première/dernière heure de chaque plage. Les exceptions enregistrées priment. Les semaines types A/B sont des repères, pas des disponibilités confirmées. Propositions indicatives : aucune modification ni restriction de publication.'+(!settings.ordersAssignee||!settings.wholesaleAssignee?' Pour compléter les responsables, saisissez « Paramétrer les règles de planning de Chuck ».':'');
+ return result(text,'Emplois du temps',report.items);
 }
+const isPlanningReview=q=>/\b(effectif|effectifs|renfort|renforts|sureffectif|sous.effectif|couverture|personnel|comptoirs?)\b/.test(q)||(/\b(planning|horaires?|emplois? du temps|semaine)\b/.test(q)&&/\b(analyse|analyser|analyses|recommandations?|propositions?|proposer|personnel|regles?|besoins?|verifie|verifier|controle|organisation|ecarts?|manque|suffisant)\b/.test(q));
+const privateAsk=q=>/\b(patients?|dossier medical|ordonnance de|liste des ordonnances|salaire|salaires|fiche de paie|rh|ressources humaines|arret maladie|securite sociale|nss|nir|prescription|dispensation|dossier collaborateur|fiche collaborateur|historique des commandes)\b/.test(q);
 export async function answerChuck(db,user,body,day=parisDate(),{menuOnly=false}={}){
  const q=norm(body.question).trim();
+ const adminPlanning=user.role==='admin'&&canAccess(user,'Emplois du temps');
+ if(/^(?:parametrer|configurer) (?:les )?(?:regles|responsables) (?:de |du )?planning(?: de chuck)?[.!?]*$/.test(q)){
+  if(!adminPlanning)return noAccess();
+  return {...result('Paramètres des règles de planning : sélectionnez les responsables habilités et, si nécessaire, les horaires exceptionnels. Le planning reste en lecture seule.','Emplois du temps'),planningConfig:await planningConfig(db)};
+ }
+ if(isPlanningReview(q)&&!privateAsk(q)&&!/(?:liste|details?|historique) (?:des? |du )?(?:commandes|collaborateurs|ordonnances)/.test(q)){
+  if(!adminPlanning)return noAccess();
+  return staffing(db,day,body);
+ }
+
  // A malfunction of an identified device can be answered without examining any patient or employee data.
  const support=findSupportIntent(q,body.contextTopic);
  if(protectedQuestion(q)&&!support)return blocked();
  if(protectedQuestion(q)&&support?.id==='contact')return blocked();
  if(support)return answerSupport(db,user,support,{contactOnly:support.id==='contact'});
  if(/\b(citation|blague|pensee)\b/.test(q))return result(quoteForDate(day));
- if(/\b(effectif|effectifs|renfort|sureffectif|sous.effectif|couverture|personnel|comptoirs?)\b/.test(q)){
-  if(user.role!=='admin'||!canAccess(user,'Emplois du temps'))return noAccess();
-  return staffing(db,day,body);
- }
  if(/\b(economiques?|chiffre d.affaires|ca ht|marge|mdl|tva)\b/.test(q))return user.role==='admin'?result('Consultez les chiffres publiés et les périodes disponibles dans les indicateurs économiques. Je ne déduis pas les résultats manquants.','Indicateurs économiques'):noAccess();
  if(/\b(messages?|messagerie|reponses?|non lus?|sondages?|actions?|rappels?|taches?)\b/.test(q)){
   const s=await chuckSummary(db,user,day);
@@ -147,8 +151,20 @@ export async function answerChuck(db,user,body,day=parisDate(),{menuOnly=false}=
 }
 export function registerChuckAssistant({app,db,auth,ready,csrf,fail,menuOnly=false}){
  app.get('/api/chuck/summary',auth,ready,async(req,res)=>res.set('Cache-Control','private, no-store').json(await chuckSummary(db,req.auth)));
+ // This is a separate, explicit administrator-only settings action. It changes
+ // assistant rules configuration only, never the planning or collaborator records.
+ app.put('/api/chuck/planning-settings',auth,ready,csrf,async(req,res)=>{
+  if(req.auth.role!=='admin'||!canAccess(req.auth,'Emplois du temps'))throw fail(403,'Paramètres réservés aux administrateurs du planning.');
+  let config;try{config=validatePlanningSettings(req.body);}catch(e){throw fail(400,e.message);}
+  const ids=[...new Set([config.ordersAssignee,config.wholesaleAssignee])];
+  const {rows}=await db.query('SELECT id FROM users WHERE active=TRUE AND id=ANY($1::int[])',[ids]);
+  if(rows.length!==ids.length)throw fail(400,'Sélectionnez des personnes du planning actif.');
+  await db.query('INSERT INTO settings(key,value) VALUES($1,$2) ON CONFLICT(key) DO UPDATE SET value=EXCLUDED.value',[planningConfigKey,JSON.stringify(config)]);
+  res.set('Cache-Control','private, no-store').json({ok:true});
+ });
+
  // POST keeps free text out of URLs and is protected by session, origin and CSRF.
- // No question or response is persisted; the implementation runs SELECT only.
+ // No question or response is persisted; question handlers run SELECT only.
  app.post('/api/chuck/question',auth,ready,csrf,async(req,res)=>{
   const body=req.body;
   if(!body||typeof body.question!=='string'||!body.question.trim()||body.question.length>350)throw fail(400,'Saisissez une question de 1 à 350 caractères.');
