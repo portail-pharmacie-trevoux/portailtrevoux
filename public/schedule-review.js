@@ -9,6 +9,16 @@ const dayHeading = new Intl.DateTimeFormat('fr-FR', {
   weekday:'short', day:'numeric', month:'short', timeZone:'UTC'
 });
 
+const fullDayHeading = new Intl.DateTimeFormat('fr-FR', {dateStyle:'full', timeZone:'UTC'});
+const weekDateHeading = new Intl.DateTimeFormat('fr-FR', {dateStyle:'long', timeZone:'UTC'});
+
+function periodHeading(view, value) {
+  if(view==='Jour')return fullDayHeading.format(dateAt(value));
+  const monday=weekMonday(value),sunday=moveDay(monday,6);
+  const number=Number(value.split('-W')[1]);
+  return 'Semaine '+number+' · du '+weekDateHeading.format(monday)+' au '+weekDateHeading.format(sunday);
+}
+
 function element(tag, text = '', className = '') {
   const node = document.createElement(tag);
   node.textContent = text;
@@ -97,6 +107,7 @@ export function mountScheduleReview(panels,{api,user,root,editScheduleDay,paintS
   for (const view of views) {
     const panel = byName(view.name), picker = find(panel, view.field);
     picker.value = view.value;
+    const title = panel.querySelector('h3');
     const toolbar = element('div', '', 'module-review-nav');
     const output = element('div', '', 'module-review-table');
     let requestId=0;
@@ -131,6 +142,9 @@ export function mountScheduleReview(panels,{api,user,root,editScheduleDay,paintS
     const redraw = async () => {
       const currentRequest=++requestId;
       output.replaceChildren();
+      if(view.name!=='Mois'){
+        title.textContent=picker.value?periodHeading(view.name,picker.value):view.name;
+      }
       if (!picker.value) return;
       if (view.name === 'Jour') {
         const day=picker.value;
