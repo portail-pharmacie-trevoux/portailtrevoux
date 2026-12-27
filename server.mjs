@@ -1,3 +1,4 @@
+import {registerScheduleWeekImport} from './schedule-week-import.mjs';
 import {registerChuckAssistant} from './chuck-assistant.mjs';
 import {registerEconomicIndicators} from './economic-indicators.mjs';
 import {registerTrainingAttestationImport} from './training-attestation-import.mjs';
@@ -73,7 +74,7 @@ export function createApp(db,config) {
   });
   const jsonBody=express.json({limit:'16kb'});
   // Parse larger file uploads only after checking their session and edit rights.
-  app.use((req,res,next)=>req.method==='POST'&&(['/api/laboratories/import','/api/economic-indicators/preview','/api/music/import','/api/merchandising/documents/import','/api/quality/errors/import-render','/api/quality/tiers-payant/import','/api/quality/temperatures/import','/api/news','/api/training/documents/import','/api/procedures/import','/api/collaborateurs/scan','/api/collaborateurs/import-excel','/api/hr/documents/import','/api/quality/training/imports/analyze'].includes(req.path)||/^\/api\/merchandising\/promotions\/[1-9]\d*\/documents$/.test(req.path)||/^\/api\/quality\/services\/\d+\/icon$/.test(req.path)||/^\/api\/contacts\/\d+\/documents$/.test(req.path)||/^\/api\/laboratories\/\d+\/(logo|documents)$/.test(req.path)||/^\/api\/challenges\/\d+\/reports$/.test(req.path))?next():jsonBody(req,res,next));
+  app.use((req,res,next)=>req.method==='POST'&&(['/api/schedule/import-week/preview','/api/schedule/import-week/commit','/api/laboratories/import','/api/economic-indicators/preview','/api/music/import','/api/merchandising/documents/import','/api/quality/errors/import-render','/api/quality/tiers-payant/import','/api/quality/temperatures/import','/api/news','/api/training/documents/import','/api/procedures/import','/api/collaborateurs/scan','/api/collaborateurs/import-excel','/api/hr/documents/import','/api/quality/training/imports/analyze'].includes(req.path)||/^\/api\/merchandising\/promotions\/[1-9]\d*\/documents$/.test(req.path)||/^\/api\/quality\/services\/\d+\/icon$/.test(req.path)||/^\/api\/contacts\/\d+\/documents$/.test(req.path)||/^\/api\/laboratories\/\d+\/(logo|documents)$/.test(req.path)||/^\/api\/challenges\/\d+\/reports$/.test(req.path))?next():jsonBody(req,res,next));
   app.use((req,res,next)=>{
     if(['POST','PUT','PATCH','DELETE'].includes(req.method) && !allowedOrigins.has(req.get('origin')))return next(fail(403,'Origine de la demande refusée.'));
     next();
@@ -146,6 +147,7 @@ export function createApp(db,config) {
     res.json({ok:true});
   });
   registerSchedule({app,db,auth,ready,admin,csrf,canAccess,canModify,fail,freshDirectory:config.menuOnly===true});
+  if(config.chuckAssistant===true)registerScheduleWeekImport({app,db,auth,ready,admin,csrf,viewUniverse,fail,uploadParser:express.json({limit:'256kb'}),freshDirectory:config.menuOnly===true});
   const callback=origin+'/auth/google/callback';
   const mailSender=config.mailEmail||'pharmacie.trevoux@gmail.com';
   const mailer=config.invitationMailer||createInvitationMailer({getSetting,setSetting,secret,clientId:config.googleId,clientSecret:config.googleSecret,sender:mailSender,fail,fetchImpl:config.mailFetch});

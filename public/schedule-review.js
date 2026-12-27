@@ -1,3 +1,4 @@
+import {mountWeekImport} from './schedule-week-import.js?v=1';
 import {renderScheduleDay,mealIcon} from './schedule-day.js?v=20261223-week-meals';
 import {showScheduleMenu,mountSchedulePosts} from './schedule-tools.js?v=20261201-planning';
 
@@ -168,6 +169,12 @@ export function mountScheduleReview(panels,{api,user,root,editScheduleDay,paintS
             actions.append(label,apply);
             if(locked)actions.append(element('p','Une journée est verrouillée. Dévalidez-la avant de coller un modèle.','field-note'));
             else if(!templates.length)actions.append(element('p','Aucun modèle enregistré.','field-note'));
+            if(!locked&&scope==='team'&&!data.draftEntryCount&&!data.publishedAt){
+              mountWeekImport(actions,{api,week,isCurrent:current,onImported:async r=>{
+                await redraw();const label=output.querySelector('[role=status]');if(label)label.textContent=r.imported+' journées importées dans le brouillon. Rien n’a été publié.';
+                root.dispatchEvent(new Event('schedule-week-written'));
+              }});
+            }
             output.append(actions);
           }
           const grid=table(['Collaborateur',...days.map(day=>dayHeading.format(dateAt(day))),'Total de la semaine'],'Aucun collaborateur dans cette vue.');
