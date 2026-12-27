@@ -1,7 +1,7 @@
 import {employeeSections} from './employee-fields.js';
 const el=(tag,text='',cls='')=>{const e=document.createElement(tag);e.textContent=text;if(cls)e.className=cls;return e;};
 const control=(text,click,cls='btn small')=>{const b=el('button',text,cls);b.type='button';b.onclick=click;return b;};
-export async function renderEmployeeRecord({container,api,person,onClose,onSaved,onPayroll,universes,draft=null,isCurrent=()=>true,isAdmin=false,allowLifecycle=false}) {
+export async function renderEmployeeRecord({container,api,person,onClose,onSaved,onPayroll,universes,draft=null,isCurrent=()=>true,isAdmin=false,allowLifecycle=false,invitationSendingEnabled=false}) {
   const loaded=person.id?await api('/api/users/'+person.id+'/details'):{person,details:{},detailsRevision:0,previewRestrictions:person.previewRestrictions};if(!isCurrent())return;
   const restrictions=loaded.previewRestrictions;
   const p={...loaded.person},details={...loaded.details},inputs=new Map(),basicInputs=new Map(),isAdministrator=p.role==='admin';
@@ -17,7 +17,24 @@ export async function renderEmployeeRecord({container,api,person,onClose,onSaved
     const summary=el('summary','Admin');summary.setAttribute('aria-label','Admin — fiche collaborateur');
     adminActions=el('div','','employee-record-admin-actions');adminStatus=el('p');adminStatus.setAttribute('role','status');
     const manage=control('Gérer les droits',()=>{adminMenu.open=false;permissions.tabIndex=-1;permissions.focus({preventScroll:true});permissions.scrollIntoView({behavior:'smooth',block:'center'});});
-    adminActions.append(manage);adminMenu.append(summary,adminActions);heading.append(adminMenu);
+    if(!allowLifecycle)adminActions.append(manage);
+    if(allowLifecycle&&p.id&&!isAdministrator){
+      const email=p.email?.trim();
+      const invite=control('Envoyer l’invitation',async()=>{
+        if(!confirm('Envoyer l’invitation de connexion à '+p.firstName+' '+p.lastName+' sur '+email+' ?'))return;
+        invite.disabled=true;
+        adminStatus.textContent='Envoi de l’invitation…';
+        try{
+          const result=await api('/api/users/'+p.id+'/invitation','POST',{email});
+          adminStatus.textContent='Invitation envoyée à '+result.email+'. Le lien est valable 72 heures.';
+        }catch(error){adminStatus.textContent=error.message;}
+        finally{invite.disabled=false;}
+      },'btn small');
+      invite.disabled=!email||p.active===false||!invitationSendingEnabled;
+      if(invite.disabled)adminStatus.textContent=p.active===false?'Ce collaborateur est inactif.':!email?'Enregistrez une adresse e-mail dans la fiche.':'L’envoi des invitations est désactivé sur le portail.';
+      adminActions.append(invite);
+    }
+    adminMenu.append(summary,adminActions);heading.append(adminMenu);
     adminMenu.onkeydown=e=>{if(e.key==='Escape'){adminMenu.open=false;summary.focus();e.preventDefault();}};
     root.addEventListener('click',e=>{if(adminMenu.open&&!adminMenu.contains(e.target))adminMenu.open=false;});
   }
@@ -27,7 +44,7 @@ export async function renderEmployeeRecord({container,api,person,onClose,onSaved
       adminMenu.open=false;
       if(!confirm((p.active===false?'Réactiver ':'Désactiver ')+[p.firstName,p.lastName].join(' ')+' ? Les informations et historiques seront conservés.'))return;
       state.disabled=true;try{const result=await api('/api/users/'+p.id+(p.active===false?'/restore':''),p.active===false?'POST':'DELETE');await onSaved(result,p.active===false?'Collaborateur réactivé.':'Collaborateur désactivé.');}catch(e){lifecycleStatus.textContent=e.message;adminMenu.open=true;state.disabled=false;}
-    },'btn small');adminActions.append(state);
+    },'btn small');if(!allowLifecycle)adminActions.append(state);
     if(p.active===false&&restrictions?.lifecycleAllowed){const remove=control('Supprimer le collaborateur',async()=>{
       adminMenu.open=false;
       const module=await import('/employee-delete-dialog.js');const word=await module.confirmEmployeeDeletion([p.firstName,p.lastName].join(' '));if(word===null)return;
@@ -79,7 +96,7 @@ export async function renderEmployeeRecord({container,api,person,onClose,onSaved
     {key:'password',label:'Nouveau mot de passe provisoire (facultatif)',type:'password'}
   ],{email:p.email||'',password:''},basicInputs,false);
   basicInputs.get('password').input.minLength=12;basicInputs.get('password').input.autocomplete='new-password';
-  account.append(el('p','Renseignez une adresse e-mail, puis utilisez « Envoyer demande de connexion » dans l’annuaire. Le salarié choisira lui-même son mot de passe. Le mot de passe provisoire reste facultatif (12 caractères minimum).','field-note'));
+  account.append(el('p','Enregistrez une adresse e-mail, puis utilisez « Envoyer l’invitation » dans le menu Admin de la fiche ou depuis l’annuaire. Le salarié choisira lui-même son mot de passe. Le mot de passe provisoire reste facultatif (12 caractères minimum).','field-note'));
   if(restrictions?.accountReadOnly){basicInputs.get('email').input.disabled=true;basicInputs.get('password').input.disabled=true;account.append(el('p','Connexion personnelle et invitations indisponibles dans cet environnement.','field-note'));}
   if(isAdministrator){account.classList.add('hidden');basicInputs.get('email').input.disabled=true;basicInputs.get('password').input.disabled=true;}
   const permissions=el('section','','employee-permissions');permissions.id='employee-permissions';
