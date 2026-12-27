@@ -76,6 +76,34 @@ export function mountScheduleReview(panels,{api,user,root,editScheduleDay,paintS
     const toolbar = element('div', '', 'module-review-nav');
     const output = element('div', '', 'module-review-table');
     let requestId=0;
+    if(user.role==='admin'&&view.name!=='Mois'){
+      const feedback=element('p','','field-note');
+      feedback.setAttribute('role','status');
+      const publish=button('Publier la semaine',async()=>{
+        if(!picker.value||weekSaving)return;
+        const monday=weekMonday(view.name==='Jour'?isoWeek(dateAt(picker.value)):picker.value);
+        const week=monday.toISOString().slice(0,10);
+        weekSaving=true;
+        publish.disabled=true;
+        feedback.textContent='';
+        try{
+          const data=await api('/api/schedule?week='+week+'&scope=team');
+          if(!root.isConnected)return;
+          if(!data.canEdit)throw new Error('Vous ne pouvez pas publier cette semaine.');
+          if(data.publishedAt&&!data.unpublishedChanges){
+            feedback.textContent='Cette semaine est déjà publiée.';
+            return;
+          }
+          if(!confirm('Publier le planning de toute l’équipe du '+dayHeading.format(monday)+' au '+dayHeading.format(moveDay(monday,6))+' ?'))return;
+          await api('/api/schedule/'+week+'/publish','POST',{revision:data.revision});
+          feedback.textContent='Planning publié. L’équipe peut le consulter.';
+          await redraw();
+          root.dispatchEvent(new Event(view.name==='Jour'?'schedule-day-written':'schedule-week-written'));
+        }catch(error){feedback.textContent=error.message;}
+        finally{weekSaving=false;publish.disabled=false;}
+      });
+      panel.querySelector('.module-review-admin-actions').append(publish,feedback);
+    }
     const redraw = async () => {
       const currentRequest=++requestId;
       output.replaceChildren();
