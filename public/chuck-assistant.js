@@ -49,7 +49,11 @@ export function mountChuck({api,user,isCurrent,navigate,canNavigate=()=>true}){
  }
  function display(question,data){
   const turn=el('article','','chuck-turn');turn.append(el('p',question,'chuck-user'),el('p',data.text||'Aucune réponse disponible.','chuck-reply'));
-  if(Array.isArray(data.items)&&data.items.length){const list=el('ul','','chuck-results');for(const item of data.items)list.append(el('li',String(item)));turn.append(list);}
+  if(Array.isArray(data.sections)&&data.sections.length){
+   const review=el('div','','chuck-planning-review');
+   for(const section of data.sections){const group=el('section','','chuck-planning-day');group.append(el('h4',String(section.title||'')));const list=el('ul','','chuck-results');for(const item of section.items||[]){const line=el('li',String(item));if(String(item).startsWith('PRIORITÉ'))line.className='chuck-priority';list.append(line);}group.append(list);review.append(group);}
+   turn.append(review);
+  }else if(Array.isArray(data.items)&&data.items.length){const list=el('ul','','chuck-results');for(const item of data.items)list.append(el('li',String(item)));turn.append(list);}
   if(data.planningConfig&&user.role==='admin'){
    const cfg=data.planningConfig,box=el('div','','chuck-planning-settings');
    const makeSelect=(caption,key)=>{const label=el('label',caption), select=el('select');select.setAttribute('aria-label',caption);

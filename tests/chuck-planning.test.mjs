@@ -27,11 +27,14 @@ test('all-post edge coverage, permanent pharmacist, counter core, midday and no-
  row(4,'Pharmacien',[['10:00','12:00']],['Bureau']),row(5,'Pharmacien',[['08:30','19:30']],['Comptoir'],monday,'formation')];
  const r=reviewWeek(rows,{week,settings});
  const txt=r.items.join('\n');
- assert.doesNotMatch(txt,/08:30–09:30 : comptoir/);assert.match(txt,/09:30–10:00 : comptoir 2\/5/);assert.match(txt,/12:30–14:30 : comptoir 2\/3/);
- assert.match(txt,/Étudier une réaffectation au comptoir de Équipe 3/);
- assert.match(txt,/29\/12 : horaires exceptionnels à confirmer/);
- assert.match(txt,/pharmacien au comptoir 0\/1/); // all-day uncovered subsequent weekday
- assert.doesNotMatch(txt,/Équipe 5/);assert.match(txt,/2[0-9]\/12/);
+ const mon=r.sections.find(s=>s.title.startsWith('lundi'));
+ assert.ok(mon.items.some(s=>s.includes('Comptoir : +3')&&s.includes('09:30–10:00')));
+ assert.ok(mon.items.some(s=>s.includes('Comptoir : +1')&&s.includes('12:30–14:30')));
+ assert.ok(mon.items.some(s=>s.includes('Réaffectation à étudier')&&s.includes('Équipe 3')));
+ assert.ok(!mon.items.some(s=>s.includes('Comptoir :')&&s.includes('08:30–09:30')));
+ assert.ok(r.sections.find(s=>s.title.startsWith('mardi')).items[0].includes('Horaires exceptionnels à confirmer'));
+ assert.match(txt,/PRIORITÉ pharmacien : \+1/);
+ assert.doesNotMatch(txt,/Équipe 5|Semaine A|Semaine B/);assert.match(txt,/2[0-9]\/12/);
 });
 test('daily control and grossiste: role qualification, 1 h AM/45 min PM; 4 h consecutive orders',()=>{
  const rows=[...Array.from({length:6},(_,i)=>fixed(i+1,i<2?'Pharmacien':'Préparatrice','Comptoir')),
@@ -40,17 +43,17 @@ test('daily control and grossiste: role qualification, 1 h AM/45 min PM; 4 h con
  row(8,'Préparateur',[['08:30','10:30'],['10:30','12:30']],['ADM COMMANDES PROG','ADM COMMANDES PROG'])];
  const r=reviewWeek(rows,{week,settings});
  const txt=r.items.join('\n');
- assert.match(txt,/lundi 28\/12 : règles quotidiennes respectées/);
- assert.doesNotMatch(txt,/Commandes programmées : plus long créneau/);
+ assert.deepEqual(r.sections.find(s=>s.title==='lundi 28/12').items,['Aucun écart identifié.']);
+ assert.doesNotMatch(txt,/Commandes programmées : \+/);
  const split=[...rows.slice(0,-1),row(8,'Préparateur',[['08:30','10:30'],['11:00','13:00']],['ADM COMMANDES PROG','ADM COMMANDES PROG']),row(10,'Rayonniste',[['08:00','09:00']],['RECEPTION COM GROSSISTE'])];
  const t=reviewWeek(split,{week,settings}).items.join('\n');
- assert.match(t,/plus long créneau du responsable 120\/240/);assert.match(t,/hors personne habilitée/);
+ assert.match(t,/Commandes programmées : \+120 min \(120\/240 min consécutives\)/);assert.match(t,/hors personne habilitée/);
 });
 test('Saturday closure midday, edge thresholds each half-day and no assumed template parity',()=>{
  const rows=[row(1,'Pharmacien',[['08:30','12:30'],['14:30','18:30']],['Comptoir','Comptoir'],sat),row(2,'Préparatrice',[['08:30','12:30'],['14:30','18:30']],['Comptoir','Comptoir'],sat)];
  const r=reviewWeek(rows,{week,settings:{...settings,exceptions:{}},templateRows:[{name:'Semaine A',rows},{name:'Semaine B',rows}]});
- assert.match(r.items.join('\n'),/08:30–09:30 : tous postes 2\/3/);assert.doesNotMatch(r.items.join('\n').split('samedi 02/01')[1],/12:30–14:30 :/);
- assert.match(r.items.join('\n'),/Semaine A : 2 au comptoir, Semaine B : 2 au comptoir/);
+ const saturday=r.sections.find(s=>s.title.startsWith('samedi'));assert.match(saturday.items.join('\n'),/Présence tous postes : \+1 · 08:30–09:30, 11:30–12:30, 14:30–15:30, 17:30–18:30/);assert.doesNotMatch(saturday.items.join('\n'),/12:30–14:30/);
+ assert.doesNotMatch(r.items.join('\n'),/Semaine A|Semaine B/);
 });
 test('review permissions and config save are distinct, admin-only; planning question never writes',async t=>{
  const employee={id:1,role:'employee',rights:['Emplois du temps'],permissions_configured:true},admin={...employee,role:'admin'};
@@ -94,4 +97,14 @@ test('Scalingo production gate permits only authenticated, CSRF-valid settings a
  const r=await fetch(base+'/question',{method:'POST',headers:{...auth,'x-csrf-token':user.csrf},body:JSON.stringify({question:'Paramétrer les règles de planning de Chuck'})});
  assert.equal(r.status,200);assert.deepEqual((await r.json()).planningConfig.people,[{id:8,name:'Test A'},{id:9,name:'Test B'}]);
  assert.equal((await fetch(base+'/unknown',{headers:auth})).status,503);
+});
+
+test('concise report groups equivalent contiguous and recurring deficits by day, without exposing template indicators',()=>{
+ const rows=[fixed(1,'Pharmacien','Comptoir'),fixed(2,'Préparatrice','Comptoir'),fixed(3,'Préparatrice','Comptoir'),fixed(4,'Préparatrice','Comptoir'),row(5,'Rayonniste',[['09:45','11:30'],['12:00','13:00']],['Autre','Autre'])];
+ const r=reviewWeek(rows,{week,settings,templateRows:[{name:'Semaine A',rows},{name:'Semaine B',rows}]});
+ const mon=r.sections.find(s=>s.title.startsWith('lundi'));
+ assert.equal(mon.items.filter(s=>s.startsWith('Comptoir : +1')).length,1);
+ assert.match(mon.items.find(s=>s.startsWith('Comptoir : +1')),/09:30–12:30, 14:30–18:30/);
+ assert.doesNotMatch(JSON.stringify(r),/Semaine A|Semaine B/);
+ assert.ok(r.sections.every(s=>Array.isArray(s.items)));
 });

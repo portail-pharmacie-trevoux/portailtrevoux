@@ -6,3 +6,5 @@
 @media(prefers-reduced-motion:reduce){.chuck-launcher{transition:none}}
 
 .chuck-planning-settings{display:grid;gap:8px;margin:10px 0;padding:10px;background:#f7f5fc;border-radius:10px}.chuck-planning-settings label{display:grid;gap:4px;font-size:12px;font-weight:600}.chuck-planning-settings select,.chuck-planning-settings textarea{width:100%;font:inherit;border:1px solid #d2c8e8;border-radius:6px;padding:7px;box-sizing:border-box;background:white}.chuck-planning-settings textarea{resize:vertical}
+
+.chuck-planning-review{display:grid;gap:8px;margin-top:8px}.chuck-planning-day{background:#f7f5fc;border:1px solid #e8e2f5;border-radius:9px;padding:8px 10px}.chuck-planning-day h4{font-size:13px;margin:0 0 5px;text-transform:capitalize;color:#4d377f}.chuck-planning-day .chuck-results{margin:0;padding-left:17px;font-size:12px;line-height:1.35}.chuck-planning-day li+li{margin-top:5px}.chuck-planning-day .chuck-priority{color:#a92138;font-weight:600}

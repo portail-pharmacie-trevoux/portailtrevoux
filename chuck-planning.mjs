@@ -89,48 +89,61 @@ function canRelieve(slots,spans,person,a,b,kind){
 }
 function proposal(slots,spans,kind,config,minutes,a,b){
  const by=new Map(slots.filter(s=>eligibleExtra(s,kind,config)).map(s=>[s.id,s]));
+ let best=null;
  for(let from=a;from+minutes<=b;from+=5){
   const to=from+minutes;
-  for(const [id,p] of by)if(canRelieve(slots,spans,id,from,to,kind))return {name:p.name||'collaborateur habilité',from,to};
+  for(const [id,p] of by)if(canRelieve(slots,spans,id,from,to,kind)){
+   const existing=duration(slots.filter(s=>s.id===id),kind,config,from,to).n;
+   const candidate={name:p.name||'collaborateur habilité',from,to,existing};
+   if(!best||existing>best.existing)best=candidate;
+   if(existing===minutes)return candidate;
+  }
  }
- return null;
+ return best;
 }
-function candidateText(p){return p?' Proposition : '+p.name+' '+period(p.from,p.to)+' ; valider l’impact sur son poste actuel.':' Proposition : réserver ou déplacer un créneau avec une personne habilitée, sans dégarnir le comptoir.';}
+const personSlot=p=>p.name+' '+period(p.from,p.to);
+function candidateText(p){return p?(p.existing?' Étendre le créneau de '+personSlot(p)+' (+'+(p.to-p.from-p.existing)+' min).':' Proposé : '+personSlot(p)+'.'):' À placer avec une personne habilitée sans dégarnir le comptoir.';}
 function gaps(slots,spans,templates,day,overrides){
  const out=[];
+ const usualScore=(id,a,b)=>templates.reduce((n,t)=>n+(t.days.get(day)||[]).filter(s=>s.id===id&&s.post==='counter').reduce((sum,s)=>sum+Math.max(0,Math.min(s.b,b)-Math.max(s.a,a)),0),0);
  for(const [a,b] of spans){
   const e=edges(slots,spans,a,b);
   for(let i=0;i<e.length-1;i++){
    const x=e[i],y=e[i+1],on=active(slots,x,y),expected=targetAt(spans,x,y,overrides),actual=stat(on);
    const p=missing(actual.pharmacists,expected.pharmacists),c=missing(actual.counter,expected.counter),t=missing(actual.total,expected.total);
    if(!p&&!c&&!t)continue;
-   const previous=out.at(-1), alt=on.filter(s=>s.post!=='counter'&&!mandatory.has(s.post));
-   const candidates=[...new Map(alt.filter(s=>p?s.pharmacist:(s.pharmacist||s.preparer)).map(s=>[s.id,s.name])).values()].filter(Boolean).slice(0,3);
-   const key=[p,c,t,actual.counter,actual.pharmacists,actual.total,expected.counter,expected.total,candidates.join('|')].join(':');
+   const alt=on.filter(s=>s.post!=='counter'&&!mandatory.has(s.post)&& (p?s.pharmacist:(s.pharmacist||s.preparer)));
+   const candidates=t?[]:[...new Map(alt.sort((a,b)=>usualScore(b.id,x,y)-usualScore(a.id,x,y)||a.id-b.id).map(s=>[s.id,s.name])).values()].filter(Boolean).slice(0,3);
+   // Ignore irrelevant counts and merge adjacent intervals with the same actionable deficit.
+   const key=[p,c,t,candidates.join('|')].join(':');
+   const previous=out.at(-1);
    if(previous?.b===x&&previous.key===key){previous.b=y;continue;}
-   out.push({a:x,b:y,p,c,t,actual,expected,candidates,key});
+   out.push({a:x,b:y,p,c,t,candidates,key});
   }
  }
- return out.map(g=>{
-  const parts=[];if(g.p)parts.push('pharmacien au comptoir '+g.actual.pharmacists+'/1');if(g.c)parts.push('comptoir '+g.actual.counter+'/'+g.expected.counter);if(g.t)parts.push('tous postes '+g.actual.total+'/'+g.expected.total);
-  const rec=g.t?'Renforcer la présence de '+g.t+' personne(s) ; décaler une prise de poste ou prolonger sous réserve de disponibilité.':g.candidates.length?'Étudier une réaffectation au comptoir de '+g.candidates.join(' / ')+' (déjà prévu(e) à un autre poste), sans sacrifier les obligations de ce poste.':g.p?'Réserver un pharmacien au comptoir sur cet intervalle.'+(g.c>1?' Prévoir aussi '+(g.c-1)+' renfort(s) au comptoir.':''):'Prévoir '+g.c+' renfort(s) au comptoir ou décaler une tâche flexible.';
-  const usual=templates.map(t=>{const s=t.days.get(day);if(!s?.length)return null;const breaks=[...new Set([g.a,g.b,...s.flatMap(x=>[x.a,x.b]).filter(x=>x>g.a&&x<g.b)])].sort((a,b)=>a-b);const minimum=Math.min(...breaks.slice(0,-1).map((a,i)=>stat(active(s,a,breaks[i+1])).counter));return t.name+' : '+minimum+' au comptoir';}).filter(Boolean).join(', ');
-  return period(g.a,g.b)+' : '+parts.join(' ; ')+'. '+rec+(usual?' Repère semaines types (pas une disponibilité) : '+usual+'.':'');
+ // Repeated actions on non-contiguous intervals are listed once.
+ const groups=new Map();
+ for(const g of out){const group=groups.get(g.key)||{...g,periods:[]};group.periods.push(period(g.a,g.b));groups.set(g.key,group);}
+ return [...groups.values()].sort((a,b)=>Boolean(b.p)-Boolean(a.p)||Boolean(b.t)-Boolean(a.t)||b.c-a.c||a.a-b.a).map(g=>{
+  const label=g.p?'PRIORITÉ pharmacien : +'+g.p+' au comptoir'+(g.t?' (+'+g.t+' présence totale, pharmacien inclus)':g.c>g.p?' et +'+(g.c-g.p)+' autre(s) au comptoir':''):g.t?'Présence tous postes : +'+g.t:'Comptoir : +'+g.c;
+  const rec=g.t?' Ajuster les présences.':g.candidates.length?' Réaffectation à étudier : '+g.candidates.join(' / ')+'.':g.p?' Réserver un pharmacien.':' Décaler un poste flexible ou ajuster les horaires.';
+  return label+' · '+g.periods.join(', ')+'.'+rec;
  });
 }
 export function reviewWeek(rows,{week,settings={},templateRows=[],overrides={}}){
  const days=flatten(rows),templates=templateRows.map(t=>({name:t.name,days:flatten(t.rows)}));
- const items=[];let alerts=0,bestOrders=0,ordersProposal=null,wrongOrders=0,hasWork=false;
+ const items=[],sections=[];let alerts=0,bestOrders=0,ordersProposal=null,wrongOrders=0,hasWork=false;
+ const section=(title,lines)=>{sections.push({title,items:lines});items.push(title,...lines);};
  for(let i=0;i<7;i++){
   const day=datePlus(week,i),spans=opening(day,settings),slots=days.get(day)||[],name=['dimanche','lundi','mardi','mercredi','jeudi','vendredi','samedi'][new Date(day+'T12:00:00Z').getUTCDay()]+' '+day.slice(8)+'/'+day.slice(5,7);
   if(slots.length)hasWork=true;
   const wrong=duration(slots.filter(s=>s.id!==settings.ordersAssignee),'orders',settings,450,1290,false).n;
   const properOrders=duration(slots,'orders',settings,450,1290),best=properOrders.longest;
   wrongOrders+=wrong;bestOrders=Math.max(bestOrders,best);
-  if(spans===null){items.push(name+' : horaires exceptionnels à confirmer ; couverture et tâches quotidiennes non évaluées.');continue;}
+  if(spans===null){section(name,['Horaires exceptionnels à confirmer ; analyse suspendue.']);continue;}
   if(!spans.length)continue;
   const close=spans.at(-1)[1],open=spans[0][0],checks=gaps(slots,spans,templates,day,overrides);
-  if(settings.ordersAssignee&&!ordersProposal){const p=proposal(slots,spans,'orders',settings,240,450,close);if(p)ordersProposal={day:name,...p};}
+  if(settings.ordersAssignee){const p=proposal(slots,spans,'orders',settings,240,450,close);if(p&&(!ordersProposal||p.existing>ordersProposal.existing))ordersProposal={day:name,...p};}
   const morningEnd=Math.min(750,close),afternoonStart=750;
   for(const [kind,title,need,start,end] of [
    ['control','Contrôle ordonnances matin',45,450,morningEnd],
@@ -140,22 +153,24 @@ export function reviewWeek(rows,{week,settings={},templateRows=[],overrides={}})
   ]){
    if(end<=start)continue;
    const got=duration(slots,kind,settings,start,end),wrong=duration(slots.filter(s=>!eligibleExtra(s,kind,settings)),kind,settings,start,end,false).n;
-   if(got.n<need){const p=proposal(slots,spans,kind,settings,need,start,end);checks.push(title+' : '+got.n+'/'+need+' min habilitées'+(wrong?' (affectation non habilitée à vérifier)':'')+'.'+candidateText(p));}
+   if(got.n<need){const p=proposal(slots,spans,kind,settings,need,start,end);checks.push(title+' : +'+(need-got.n)+' min ('+got.n+'/'+need+')'+(wrong?' ; habilitation à vérifier':'')+'.'+candidateText(p));}
    else if(wrong)checks.push(title+' : '+wrong+' min hors personne habilitée à vérifier.');
    if(kind==='wholesale'&&start===450&&got.n>=need){
     const early=duration(slots,kind,settings,450,Math.min(open+60,end));
-    if(early.n<need){const p=proposal(slots,spans,kind,settings,need,450,Math.min(open+60,end));checks.push('Déballage du matin trop tardif : '+early.n+'/'+need+' min avant ou durant la première heure d’ouverture.'+candidateText(p));}
+    if(early.n<need){const p=proposal(slots,spans,kind,settings,need,450,Math.min(open+60,end));checks.push('Déballage matin : avancer '+(need-early.n)+' min avant '+clock(open+60)+'.'+candidateText(p));}
    }
   }
-  if(checks.length){alerts+=checks.length;items.push(name+' : '+checks.length+' point(s) à examiner.');items.push(...checks.map(s=>'• '+s));}
-  else items.push(name+' : règles quotidiennes respectées sur les créneaux renseignés.');
+  if(checks.length){alerts+=checks.length;section(name+' · '+checks.length+' action(s)',checks);}
+  else section(name,['Aucun écart identifié.']);
  }
- if(!hasWork)return {items:[],alerts:0,hasWork:false};
- if(!settings.ordersAssignee){items.push('Commandes programmées : responsable à sélectionner dans les paramètres de Chuck.');alerts++;}
- else if(bestOrders<240){alerts++;items.push('Commandes programmées : plus long créneau du responsable '+bestOrders+'/240 min. '+(ordersProposal?'Proposition : '+ordersProposal.day+' '+period(ordersProposal.from,ordersProposal.to)+' ; vérifier l’impact sur les autres postes.':'Proposition : réserver 4 h consécutives au responsable en conservant la couverture du comptoir.'));}
- if(wrongOrders&&settings.ordersAssignee){alerts++;items.push('Commandes programmées : '+wrongOrders+' min sur d’autres personnes ; vérifier la répartition.');}
- if(!settings.wholesaleAssignee){items.push('Déballage grossistes : sélectionner aussi la personne habilitée hors préparateurs ; les résultats actuels sont partiels.');}
- return {items,alerts,hasWork:true};
+ if(!hasWork)return {items:[],sections:[],alerts:0,hasWork:false};
+ const weekly=[];
+ if(!settings.ordersAssignee){weekly.push('Commandes programmées : responsable à sélectionner.');alerts++;}
+ else if(bestOrders<240){alerts++;weekly.push('Commandes programmées : +'+(240-bestOrders)+' min ('+bestOrders+'/240 min consécutives). '+(ordersProposal?'Proposé : '+ordersProposal.day+' · '+personSlot(ordersProposal)+'.':'Réserver 4 h consécutives sans dégarnir le comptoir.'));}
+ if(wrongOrders&&settings.ordersAssignee){alerts++;weekly.push('Commandes programmées : '+wrongOrders+' min par une autre personne ; vérifier.');}
+ if(!settings.wholesaleAssignee){weekly.push('Déballage grossistes : sélectionner la personne habilitée hors préparateurs.');}
+ if(weekly.length)section('À prévoir cette semaine',weekly);
+ return {items,sections,alerts,hasWork:true};
 }
 export const planningConfigKey='chuck_planning_rules_v1';
 export async function readPlanningSettings(db){const r=(await db.query('SELECT value FROM settings WHERE key=$1',[planningConfigKey])).rows[0];try{return r?JSON.parse(r.value):{};}catch{return {};}}
