@@ -70,6 +70,30 @@ export function mountScheduleReview(panels,{api,user,root,editScheduleDay,paintS
     {name:'Mois', field:'Mois', value:today.slice(0,7), current:'Ce mois'}
   ];
   let weekSaving=false;
+  let movingPerson=false;
+  function personOrderControls(person,people,status){
+    const controls=element('span','','schedule-order-controls');
+    if(user.role!=='admin'||root.dataset.scheduleScope!=='team')return controls;
+    const index=people.findIndex(entry=>entry.id===person.id);
+    for(const [direction,offset,arrow,label] of [['up',-1,'↑','Monter'],['down',1,'↓','Descendre']]){
+      const neighbor=people[index+offset];
+      const move=button(arrow,async()=>{
+        if(movingPerson||!neighbor)return;
+        movingPerson=true;
+        move.disabled=true;
+        try{
+          await api('/api/schedule/people-order','POST',{userId:person.id,neighborId:neighbor.id,direction});
+          root.dispatchEvent(new Event('schedule-people-reordered'));
+        }catch(error){status.textContent=error.message;}
+        finally{movingPerson=false;move.disabled=false;}
+      });
+      move.disabled=!neighbor;
+      move.title=label+' '+person.name;
+      move.setAttribute('aria-label',move.title);
+      controls.append(move);
+    }
+    return controls;
+  }
   for (const view of views) {
     const panel = byName(view.name), picker = find(panel, view.field);
     picker.value = view.value;
@@ -124,6 +148,7 @@ export function mountScheduleReview(panels,{api,user,root,editScheduleDay,paintS
             container:timeline,data,day,canEdit:user.role==='admin'&&team.canEdit===true,
             isAdmin:user.role==='admin',userId:user.id,labels:scheduleLabels,paintPost:paintSchedulePost,editDay:editScheduleDay,
             showMenu:showScheduleMenu,
+            orderControls:person=>personOrderControls(person,team.people,status),
             onMeal:async(person,enabled)=>{
               await api('/api/schedule/'+monday+'/meal-ticket','POST',{userId:person.id,day,enabled,revision:team.revision});
               if(timeline.isConnected&&requestId===currentRequest){
@@ -214,7 +239,7 @@ export function mountScheduleReview(panels,{api,user,root,editScheduleDay,paintS
           const hours=value=>Math.floor(value/60)+' h'+(value%60?' '+String(value%60).padStart(2,'0'):'');
           for(const person of data.people){
             const row=body.insertRow(),name=element('th',person.name);
-            name.scope='row';row.append(name);
+            name.scope='row';name.append(personOrderControls(person,data.people,status));row.append(name);
             let total=0,tickets=0;
             for(const day of days){
               const cell=row.insertCell(),entry=entries.get(person.id+':'+day);
@@ -274,6 +299,7 @@ export function mountScheduleReview(panels,{api,user,root,editScheduleDay,paintS
       redraw();
     }),button('Suivant →',()=>advance(1)));
     picker.onchange = redraw;
+    if(view.name!=='Mois')root.addEventListener('schedule-people-reordered',redraw);
     if(view.name==='Semaine'){
       root.addEventListener('schedule-scope-change',redraw);
       root.addEventListener('schedule-day-written',redraw);
