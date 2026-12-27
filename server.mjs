@@ -1,3 +1,4 @@
+import {registerChuckAssistant} from './chuck-assistant.mjs';
 import {registerEconomicIndicators} from './economic-indicators.mjs';
 import {registerTrainingAttestationImport} from './training-attestation-import.mjs';
 import {registerPortalQuickLinks} from './portal-quick-links.mjs';
@@ -57,6 +58,7 @@ export function createApp(db,config) {
   const allowsPortalUser=config.allowsPortalUser??(()=>true);
   const sessionFeatures=config.employeeAccountsReadOnly===true?{features:{employeeAccountsReadOnly:true,...(config.scalingoEmployeeLifecycle===true?{scalingoEmployeeLifecycle:true}:{}),...(config.scalingoAccountCreation===true?{scalingoAccountCreation:true}:{})}}:{};
   if(config.menuOnly===true)(sessionFeatures.features??={}).menuOnly=true;
+  if(config.chuckAssistant===true)(sessionFeatures.features??={}).chuckAssistant=true;
   if(config.scalingoAccountManagement===true)Object.assign(sessionFeatures.features??={}, {scalingoAccountManagement:true,invitationPreview:true,invitationSendingEnabled:config.invitationSendingEnabled===true});
   const app=express(), secret=config.secret, origin=new URL(config.origin).origin;
   const allowedOrigins=new Set([origin,...(config.allowedOrigins||[])]);
@@ -95,6 +97,7 @@ export function createApp(db,config) {
   async function publish(universe,title,key=null) {
     await db.query('INSERT INTO publications(universe,title,source_key) VALUES($1,$2,$3) ON CONFLICT(source_key) DO NOTHING',[universe,title,key]);
   }
+  if(config.chuckAssistant===true)registerChuckAssistant({app,db,auth,ready,csrf,fail,menuOnly:config.menuOnly===true});
   registerPortalQuickLinks({app,db,auth,ready,admin,csrf,fail});
   registerTrainingDocuments({app,db,auth,ready,csrf,viewUniverse,editUniverse,fail,publish,uploadParser:express.json({limit:'15mb'})});
   registerProcedures({app,db,auth,ready,admin,adminManagement:config.procedureAdminManagement===true,csrf,viewUniverse,editUniverse,fail,publish,uploadParser:express.json({limit:procedureUploadJsonLimit})});
