@@ -69,3 +69,29 @@ test('review permissions and config save are distinct, admin-only; planning ques
  assert.equal((await put(false,'ok')).status,403);assert.equal((await put(true,'bad')).status,403);assert.equal((await put(true,'ok')).status,200);
  assert.equal(queries.filter(sql=>sql.includes('INSERT INTO')).length,1);assert.match(queries.at(-1),/INSERT INTO settings/);
 });
+
+test('Scalingo production gate permits only authenticated, CSRF-valid settings and the fresh planning roster',async t=>{
+ const {createScalingoProductionApp}=await import('../scripts/scalingo-production-profile.mjs');
+ const email='owner@example.invalid',user={id:1,email,role:'admin',active:true,must_change:false,csrf:'test-csrf'};
+ const env={APP_URL:'https://www.portailplus-officine.fr',APP_SECRET:'test-secret-fixture-'.repeat(3),SCALINGO_MENU_ONLY:'true',SCALINGO_INITIAL_ACCESS_EMAIL:email};
+ const calls=[];let writes=0;
+ const db={async connect(){return {async query(sql){if(sql.includes('current_database()'))return {rows:[{name:'portailplus_7495',tls:true}]};if(sql.includes('FROM users'))return {rows:[user]};return {rows:[]};},release(){}}},async query(sql,args){
+  calls.push({sql,args});if(sql.startsWith('SELECT s.id AS session_id'))return{rows:[user]};
+  if(sql.startsWith('SELECT id FROM users')){assert.match(sql,/directory_key LIKE/);assert.match(sql,/id=\$2/);assert.deepEqual(args,[[8,9],1]);return{rows:[{id:8},{id:9}]};}
+  if(sql.startsWith('INSERT INTO settings')){writes++;assert.match(args[0],/^chuck_planning_rules_v1$/);return{rows:[]};}
+  if(sql.startsWith('SELECT value FROM settings'))return{rows:[]};
+  if(sql.startsWith('SELECT id,name FROM users')){assert.match(sql,/directory_key LIKE/);assert.deepEqual(args,[1]);return{rows:[{id:8,name:'Test A'},{id:9,name:'Test B'}]};}
+  throw Error('Unexpected query');
+ }};
+ const {app}=await createScalingoProductionApp(db,env);const server=app.listen(0,'127.0.0.1');t.after(()=>server.close());await new Promise(r=>server.once('listening',r));
+ const base='http://127.0.0.1:'+server.address().port+'/api/chuck';
+ const auth={cookie:'trevoux_session='+'a'.repeat(43),origin:env.APP_URL,'content-type':'application/json'};
+ const body=JSON.stringify({ordersAssignee:8,wholesaleAssignee:9,exceptionText:''});
+ assert.equal((await fetch(base+'/planning-settings',{method:'PUT',headers:{origin:env.APP_URL,'content-type':'application/json'},body})).status,401);
+ assert.equal((await fetch(base+'/planning-settings',{method:'PUT',headers:{...auth,'x-csrf-token':'bad'},body})).status,403);
+ assert.equal((await fetch(base+'/planning-settings',{method:'PUT',headers:{...auth,'x-csrf-token':user.csrf},body})).status,200);
+ assert.equal(writes,1);
+ const r=await fetch(base+'/question',{method:'POST',headers:{...auth,'x-csrf-token':user.csrf},body:JSON.stringify({question:'Paramétrer les règles de planning de Chuck'})});
+ assert.equal(r.status,200);assert.deepEqual((await r.json()).planningConfig.people,[{id:8,name:'Test A'},{id:9,name:'Test B'}]);
+ assert.equal((await fetch(base+'/unknown',{headers:auth})).status,503);
+});

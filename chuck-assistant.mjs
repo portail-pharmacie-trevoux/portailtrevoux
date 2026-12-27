@@ -3,7 +3,7 @@
 import {canAccess} from './security.mjs';
 import {findSupportIntent,answerSupport} from './chuck-support.mjs';
 import {newsDeadline} from './news.mjs';
-import {requestedWeek,reviewWeek,readPlanningSettings,loadPlanningWeek,loadPlanningTemplates,planningConfig,planningConfigKey,validatePlanningSettings} from './chuck-planning.mjs';
+import {requestedWeek,reviewWeek,readPlanningSettings,loadPlanningWeek,loadPlanningTemplates,planningConfig,planningConfigKey,validatePlanningSettings,planningAssignees} from './chuck-planning.mjs';
 import {replyTitlePrefix,parisDate,quoteForDate} from './public/chuck-model.js';
 const safeCount=v=>Number.isSafeInteger(Number(v))&&Number(v)>=0?Number(v):0;
 const norm=v=>String(v||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase('fr');
@@ -72,14 +72,14 @@ export function staffingTargets(body){
  const valid=(value,max)=>Number.isInteger(value)&&value>=1&&value<=max?value:null;
  return {counterTarget:valid(body?.counterTarget,30)??valid(ct?Number(ct[1]):null,30),pharmacistTarget:valid(body?.pharmacistTarget,15)??valid(pt?Number(pt[1]):null,15)};
 }
-async function staffing(db,day,body){
+async function staffing(db,day,body,options){
  const q=norm(body.question),week=requestedWeek(q,day);
  if(!week)return result('Indiquez une semaine valide, par exemple « Analyse le planning du 28/12/2026 ».','Emplois du temps');
  const mode=/\bbrouillon\b/.test(q)?'draft':/\bpublie(?:e)?\b/.test(q)?'published':null;
  const settings=await readPlanningSettings(db);
- const data=await loadPlanningWeek(db,week,mode);
+ const data=await loadPlanningWeek(db,week,mode,options);
  if(!data.rows.length)return result('Aucun planning '+(data.mode==='draft'?'en brouillon':data.mode==='published'?'publié':'')+' disponible pour la semaine du '+week+'. Demandez une autre semaine ou choisissez le brouillon / planning publié.','Emplois du temps');
- const templates=await loadPlanningTemplates(db,week);
+ const templates=await loadPlanningTemplates(db,week,options);
  const report=reviewWeek(data.rows,{week,settings,templateRows:templates});
  const text='Semaine du '+week+' · '+(data.mode==='draft'?'BROUILLON (non publié ou différent de la publication)':'PLANNING PUBLIÉ')+'. '+(report.hasWork?(report.alerts?report.alerts+' point(s) à examiner.':'Aucun écart identifié par les règles configurées.'):'Aucun créneau de travail renseigné ; impossible d’évaluer la couverture.')+' Horaires habituels : lundi–vendredi 8h30–19h30 ; samedi deux plages, seuils première/dernière heure de chaque plage. Les exceptions enregistrées priment. Les semaines types A/B sont des repères, pas des disponibilités confirmées. Propositions indicatives : aucune modification ni restriction de publication.'+(!settings.ordersAssignee||!settings.wholesaleAssignee?' Pour compléter les responsables, saisissez « Paramétrer les règles de planning de Chuck ».':'');
  return result(text,'Emplois du temps',report.items);
@@ -91,11 +91,11 @@ export async function answerChuck(db,user,body,day=parisDate(),{menuOnly=false}=
  const adminPlanning=user.role==='admin'&&canAccess(user,'Emplois du temps');
  if(/^(?:parametrer|configurer) (?:les )?(?:regles|responsables) (?:de |du )?planning(?: de chuck)?[.!?]*$/.test(q)){
   if(!adminPlanning)return noAccess();
-  return {...result('Paramètres des règles de planning : sélectionnez les responsables habilités et, si nécessaire, les horaires exceptionnels. Le planning reste en lecture seule.','Emplois du temps'),planningConfig:await planningConfig(db)};
+  return {...result('Paramètres des règles de planning : sélectionnez les responsables habilités et, si nécessaire, les horaires exceptionnels. Le planning reste en lecture seule.','Emplois du temps'),planningConfig:await planningConfig(db,{fresh:menuOnly,userId:user.id})};
  }
  if(isPlanningReview(q)&&!privateAsk(q)&&!/(?:liste|details?|historique) (?:des? |du )?(?:commandes|collaborateurs|ordonnances)/.test(q)){
   if(!adminPlanning)return noAccess();
-  return staffing(db,day,body);
+  return staffing(db,day,body,{fresh:menuOnly,userId:user.id});
  }
 
  // A malfunction of an identified device can be answered without examining any patient or employee data.
@@ -157,7 +157,7 @@ export function registerChuckAssistant({app,db,auth,ready,csrf,fail,menuOnly=fal
   if(req.auth.role!=='admin'||!canAccess(req.auth,'Emplois du temps'))throw fail(403,'Paramètres réservés aux administrateurs du planning.');
   let config;try{config=validatePlanningSettings(req.body);}catch(e){throw fail(400,e.message);}
   const ids=[...new Set([config.ordersAssignee,config.wholesaleAssignee])];
-  const {rows}=await db.query('SELECT id FROM users WHERE active=TRUE AND id=ANY($1::int[])',[ids]);
+  const rows=await planningAssignees(db,ids,{fresh:menuOnly,userId:req.auth.id});
   if(rows.length!==ids.length)throw fail(400,'Sélectionnez des personnes du planning actif.');
   await db.query('INSERT INTO settings(key,value) VALUES($1,$2) ON CONFLICT(key) DO UPDATE SET value=EXCLUDED.value',[planningConfigKey,JSON.stringify(config)]);
   res.set('Cache-Control','private, no-store').json({ok:true});

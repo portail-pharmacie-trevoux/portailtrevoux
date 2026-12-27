@@ -1,5 +1,7 @@
 // Portail+ operational planning review. No external calls, no planning writes.
 // Named operational responsibilities are selected privately by an administrator.
+import {freshDirectoryCondition} from './collaborateurs.mjs';
+const directoryFilter=(fresh,parameter=1)=>fresh?' AND ('+freshDirectoryCondition.replace(/\$1/g,'$'+parameter)+')':'';
 const norm=v=>String(v||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
 export const time=t=>typeof t==='string'&&/^([01]\d|2[0-3]):[0-5]\d$/.test(t)?Number(t.slice(0,2))*60+Number(t.slice(3)):NaN;
 const clock=m=>String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0');
@@ -158,7 +160,8 @@ export function reviewWeek(rows,{week,settings={},templateRows=[],overrides={}})
 export const planningConfigKey='chuck_planning_rules_v1';
 export async function readPlanningSettings(db){const r=(await db.query('SELECT value FROM settings WHERE key=$1',[planningConfigKey])).rows[0];try{return r?JSON.parse(r.value):{};}catch{return {};}}
 export const settingsText=settings=>Object.entries(settings.exceptions||{}).map(([d,v])=>d+' '+(v===null?'à confirmer':!v.length?'fermé':v.map(([a,b])=>clock(a)+'-'+clock(b)).join(', '))).join('\n');
-export async function planningConfig(db){const s=await readPlanningSettings(db);const {rows}=await db.query('SELECT id,name FROM users WHERE active=TRUE ORDER BY name,id');return {ordersAssignee:s.ordersAssignee||null,wholesaleAssignee:s.wholesaleAssignee||null,exceptionText:settingsText(s),people:rows.map(r=>({id:Number(r.id),name:r.name}))};}
+export async function planningConfig(db,{fresh=false,userId=null}={}){const s=await readPlanningSettings(db);const {rows}=await db.query('SELECT id,name FROM users WHERE active=TRUE'+directoryFilter(fresh)+' ORDER BY name,id',fresh?[userId]:[]);return {ordersAssignee:s.ordersAssignee||null,wholesaleAssignee:s.wholesaleAssignee||null,exceptionText:settingsText(s),people:rows.map(r=>({id:Number(r.id),name:r.name}))};}
+export async function planningAssignees(db,ids,{fresh=false,userId=null}={}){return (await db.query('SELECT id FROM users WHERE active=TRUE AND id=ANY($1::int[])'+directoryFilter(fresh,2),fresh?[ids,userId]:[ids])).rows;}
 // Only schedule-related fields, and only the active roster's display name and job.
 // SQL maps every non-working slot to "autre", never returning absence reasons.
 const rowSelect=`e.value->'slots' AS slots,
@@ -166,19 +169,19 @@ const rowSelect=`e.value->'slots' AS slots,
  CASE WHEN e.value->>'kind'='travail' THEN 'travail' ELSE 'autre' END AS kind,
  u.id AS person,u.name,u.job,
  (SELECT jsonb_agg(p.name ORDER BY j.ordinality) FROM jsonb_array_elements_text(CASE WHEN jsonb_typeof(e.value->'postIds')='array' THEN e.value->'postIds' ELSE '[]'::jsonb END) WITH ORDINALITY AS j(val,ordinality) LEFT JOIN schedule_posts p ON p.id::text=j.val) AS posts`;
-export async function loadPlanningWeek(db,week,mode){
+export async function loadPlanningWeek(db,week,mode,{fresh=false,userId=null}={}){
  const status=(await db.query("SELECT published_at IS NOT NULL AND COALESCE(published,'{}'::jsonb)<>'{}'::jsonb AS published, draft<>'{}'::jsonb AS has_draft, draft IS DISTINCT FROM published AS different FROM schedule_weeks WHERE week=$1::date",[week])).rows[0];
  if(!status)return {rows:[],mode:'absent'};
  const which=mode==='draft'?'draft':mode==='published'?'published':status.has_draft&&status.different?'draft':status.published?'published':'draft';
  if(which==='published'&&!status.published||which==='draft'&&!status.has_draft)return {rows:[],mode:which};
  const {rows}=await db.query(`SELECT e.value->>'day' AS day,${rowSelect}
- FROM schedule_weeks w CROSS JOIN LATERAL jsonb_each(COALESCE(w.${which},'{}'::jsonb)) e JOIN users u ON u.id::text=e.value->>'userId' AND u.active=TRUE WHERE w.week=$1::date`,[week]);
+ FROM schedule_weeks w CROSS JOIN LATERAL jsonb_each(COALESCE(w.${which},'{}'::jsonb)) e JOIN (SELECT id,name,job FROM users WHERE active=TRUE${directoryFilter(fresh,2)}) u ON u.id::text=e.value->>'userId' WHERE w.week=$1::date`,fresh?[week,userId]:[week]);
  return {rows,mode:which,different:status.different,hasDraft:status.has_draft};
 }
-export async function loadPlanningTemplates(db,week){
+export async function loadPlanningTemplates(db,week,{fresh=false,userId=null}={}){
  const {rows}=await db.query(`SELECT t.name AS template,(($1::date+(e.value->>'weekday')::int)::text) AS day,${rowSelect}
- FROM schedule_templates t CROSS JOIN LATERAL jsonb_each(t.content) e JOIN users u ON u.id::text=e.value->>'userId' AND u.active=TRUE
- WHERE lower(trim(t.name)) IN ('semaine a','semaine b') AND e.value->>'weekday' ~ '^[0-6]$'`,[week]);
+ FROM schedule_templates t CROSS JOIN LATERAL jsonb_each(t.content) e JOIN (SELECT id,name,job FROM users WHERE active=TRUE${directoryFilter(fresh,2)}) u ON u.id::text=e.value->>'userId'
+ WHERE lower(trim(t.name)) IN ('semaine a','semaine b') AND e.value->>'weekday' ~ '^[0-6]$'`,fresh?[week,userId]:[week]);
  const mapped=new Map();for(const row of rows){const a=mapped.get(row.template)||[];a.push(row);mapped.set(row.template,a);}
  return [...mapped].map(([name,rows])=>({name,rows}));
 }

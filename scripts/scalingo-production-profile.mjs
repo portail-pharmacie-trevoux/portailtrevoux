@@ -119,7 +119,7 @@ export async function createScalingoProductionApp(db,env,adapters={}){
   if(config.menuOnly){
    const path=req.path.toLowerCase().replace(/\/$/,'');
    const request=req.method+' '+path;
-   const sessionRoute=['GET /api/chuck/summary','HEAD /api/chuck/summary','POST /api/chuck/question','GET /api/me','HEAD /api/me','POST /api/login','POST /api/logout','GET /api/quick-links','HEAD /api/quick-links','PUT /api/quick-links'].includes(request);
+   const sessionRoute=['GET /api/chuck/summary','HEAD /api/chuck/summary','POST /api/chuck/question','PUT /api/chuck/planning-settings','GET /api/me','HEAD /api/me','POST /api/login','POST /api/logout','GET /api/quick-links','HEAD /api/quick-links','PUT /api/quick-links'].includes(request);
    const pageOrAsset=['GET','HEAD'].includes(req.method)&&!/^\/(?:api|auth)(?:\/|$)/.test(path);
    const calendarCallback=request==='GET /auth/google/callback'&&!/^(?:mail_|youtube_)/.test(String(req.query.state||''));
    const calendarConnection=config.capabilities.calendar&&(['POST /api/google/verify-calendar','POST /api/google/connect'].includes(request)||calendarCallback);
