@@ -17,7 +17,13 @@ import {registerScalingoEmployeeRecords} from './scalingo-employee-records-previ
 import {registerScalingoAccountManagement} from './scalingo-accounts-preview.mjs';
 import {createWebProductSearch} from '../merchandising-web-identity.mjs';
 const refusal=(code,message=code)=>Object.assign(Error(message),{status:409,code});
+function scalingoOrderExcelRoute(req){
+ const {method,path}=req;
+ return (['GET','HEAD'].includes(method)&&['/api/order-mfa/status','/api/order-planning','/api/order-planning/options','/api/order-planning/export.xlsx'].includes(path))
+  ||(method==='POST'&&['/api/order-mfa/setup','/api/order-mfa/confirm','/api/order-mfa/unlock','/api/order-mfa/touch','/api/order-mfa/lock','/api/order-planning/import'].includes(path));
+}
 function freshDirectoryRoute(req){
+ if(scalingoOrderExcelRoute(req))return true;
  const path=req.path;
  const method=req.method;
  if((method==='GET'||method==='HEAD')&&['/api/users','/api/collaborateurs/registration-form','/api/collaborateurs/me/payroll','/api/schedule-posts'].includes(path))return true;
