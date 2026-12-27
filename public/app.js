@@ -457,7 +457,7 @@ function renderPeople(){
         }
         if(p.role!=='admin'||testAdmin&&active){
           const canRetire=(session.features?.menuOnly===true&&p.role==='employee')||!session.features?.employeeAccountsReadOnly||session.features?.scalingoEmployeeLifecycle===true||p.previewManualRecord;
-          if(active&&canRetire&&!session.features?.menuOnly){const remove=button(session.features?.scalingoEmployeeLifecycle?'Désactiver':'Retirer',()=>{removeId=p.id;q('#removeText').textContent=personName(p)+' sera déplacé dans les collaborateurs inactifs. Son accès au portail sera désactivé. Vous pourrez le réactiver.';q('#removeDialog').showModal();},'btn small danger');remove.setAttribute('aria-label','Retirer '+personName(p));actions.append(remove);}
+          if(active&&canRetire){const remove=button(session.features?.scalingoEmployeeLifecycle?'Désactiver':'Retirer',()=>{removeId=p.id;q('#removeText').textContent=personName(p)+' sera déplacé dans les collaborateurs inactifs. Son accès au portail sera désactivé. Vous pourrez le réactiver.';q('#removeDialog').showModal();},'btn small danger');remove.setAttribute('aria-label','Retirer '+personName(p));actions.append(remove);}
           else if(!active){
             let restore=null;if(canRetire){restore=button('Réactiver',async()=>{restore.disabled=true;try{await api('/api/users/'+p.id+'/restore','POST');await reloadPeople('Collaborateur réactivé.');}catch(e){error(e);restore.disabled=false;}});restore.setAttribute('aria-label','Réactiver '+personName(p));actions.append(restore);}
             const permanent=button('Supprimer définitivement',async()=>{
@@ -581,7 +581,7 @@ async function openEmployeeRecord(person){
   if(session?.user.role!=='admin')return;
   const request=++employeeRecordRequest,userId=session.user.id;const valid=()=>request===employeeRecordRequest&&currentUniverse==='Collaborateurs'&&session?.user.id===userId;
   setPeopleAddActions(false);q('#feedback').textContent='';q('#content').replaceChildren(node('p','Chargement de la fiche…','field-note'));
-  try{const module=await import('/employee-record.js');if(!valid())return;await module.renderEmployeeRecord({isAdmin:session?.user.role==='admin',container:q('#content'),api,person,allowLifecycle:session.features?.menuOnly===true&&person.role==='employee',onClose:()=>reloadPeople(),onSaved:async(result,message)=>{await reloadPeople(message);},onPayroll:openMyPayroll,universes:[...initialTileOrder,'Procédures'],isCurrent:valid});}
+  try{const module=await import('/employee-record.js?v=20261227-invitation');if(!valid())return;await module.renderEmployeeRecord({isAdmin:session?.user.role==='admin',container:q('#content'),api,person,allowLifecycle:session.features?.menuOnly===true&&person.role==='employee',invitationSendingEnabled:session.features?.invitationSendingEnabled===true,onClose:()=>reloadPeople(),onSaved:async(result,message)=>{await reloadPeople(message);},onPayroll:openMyPayroll,universes:[...initialTileOrder,'Procédures'],isCurrent:valid});}
   catch(e){if(valid()){q('#content').replaceChildren(node('p',e.message,'error'),button('Retour à l’annuaire',()=>reloadPeople()));}}
 }
 async function openMyPayroll(){
@@ -630,7 +630,7 @@ function renderEmployeeScan(content){
   const area=node('section','','people-import hidden'),body=node('div');area.id='employee-scan-panel';area.append(node('h3','Ajouter un collaborateur à partir d’une fiche de renseignements'),button('Fermer',()=>area.classList.add('hidden')),body);content.append(area);let loaded=false;
   q('#add-from-sheet').onclick=async()=>{area.classList.remove('hidden');if(loaded)return;loaded=true;const userId=session.user.id;const valid=()=>currentUniverse==='Collaborateurs'&&session?.user.id===userId&&area.isConnected;
     try{const module=await import('/employee-import.js');if(!valid())return;await module.renderEmployeeImport({container:body,api,people,isCurrent:valid,onReview:async(person,draft)=>{
-      const record=await import('/employee-record.js');if(!valid())return;
+      const record=await import('/employee-record.js?v=20261227-invitation');if(!valid())return;
       const request=++employeeRecordRequest;const reviewValid=()=>request===employeeRecordRequest&&currentUniverse==='Collaborateurs'&&session?.user.id===userId;
       const cleanup=()=>URL.revokeObjectURL(draft.sourceUrl);setPeopleAddActions(false);
       await record.renderEmployeeRecord({isAdmin:session?.user.role==='admin',container:q('#content'),api,person,draft,universes:[...initialTileOrder,'Procédures'],isCurrent:reviewValid,onPayroll:openMyPayroll,onClose:()=>{cleanup();reloadPeople();},onSaved:async(result,message)=>{cleanup();await reloadPeople(message);}});
