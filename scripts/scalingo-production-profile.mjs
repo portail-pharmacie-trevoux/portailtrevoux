@@ -28,6 +28,7 @@ function freshDirectoryRoute(req){
  if(method==='PUT'&&/^\/api\/schedule\/\d{4}-\d{2}-\d{2}\/day$/.test(path))return true;
  if(method==='POST'&&/^\/api\/schedule\/\d{4}-\d{2}-\d{2}\/(?:meal-ticket|apply-template|publish)$/.test(path))return true;
  if((method==='GET'||method==='HEAD')&&/^\/api\/schedule-templates(?:\/sources|\/[1-9]\d*)?$/.test(path))return true;
+ if(method==='POST'&&path==='/api/schedule/people-order')return true;
  if(method==='POST'&&['/api/schedule/import-week/preview','/api/schedule/import-week/commit'].includes(path))return true;
  if(method==='POST'&&(path==='/api/schedule-templates'||/^\/api\/schedule-templates\/[1-9]\d*\/clear-day$/.test(path)))return true;
  if(method==='PUT'&&/^\/api\/schedule-templates\/[1-9]\d*(?:\/day)?$/.test(path))return true;
