@@ -1,6 +1,6 @@
 const el=(tag,text='',cls='')=>{const e=document.createElement(tag);e.textContent=text;if(cls)e.className=cls;return e};
 const btn=(text,action,cls='chuck-action')=>{const b=el('button',text,cls);b.type='button';b.onclick=action;return b};
-const icon=()=>{const img=el('img');img.src='/chuck-mascot.svg?v=20261227-computer';img.alt='';img.width=56;img.height=56;return img};
+const icon=()=>{const img=el('img');img.src='/chuck-mascot.svg?v=20261227-portail-robot';img.alt='';img.width=56;img.height=56;return img};
 export function mountChuck({api,user,isCurrent,navigate,canNavigate=()=>true}){
  const host=el('div','','chuck-host');host.id='chuck-assistant';
  const panel=el('aside','','chuck-panel');panel.id='chuck-panel';panel.hidden=true;panel.setAttribute('aria-label','Assistant Chuck Nourrice');
@@ -11,7 +11,7 @@ export function mountChuck({api,user,isCurrent,navigate,canNavigate=()=>true}){
  const contents=el('div','','chuck-content'),greeting=el('h3','Bonjour '+String(user.name||'').trim().split(/\s+/)[0]+' !');
  const reminders=el('section','','chuck-reminders'),status=el('p','Chargement des rappels…','chuck-note');status.setAttribute('role','status');
  reminders.append(el('h4','🔔 Mes rappels'),status);
- const quote=el('details','','chuck-quote');quote.append(el('summary','👨‍💻 La citation de Chuck du jour'),el('p','Chargement…'));
+ const quote=el('details','','chuck-quote');quote.append(el('summary','🤖 La citation de Chuck du jour'),el('p','Chargement…'));
  const output=el('section','','chuck-conversation');output.setAttribute('aria-live','polite');output.setAttribute('aria-label','Réponses de Chuck');
  const form=el('form','','chuck-form');form.setAttribute('data-ux-ignore','');
  const input=el('input');input.type='text';input.placeholder='Posez votre question à Chuck…';input.maxLength=350;input.required=true;input.setAttribute('aria-label','Votre question');input.autocomplete='off';
