@@ -256,6 +256,7 @@ async function openBentoAgenda(){
 
 }
 async function openUniverse(name,{menuRoot=false}={}){
+  if(!session||!tileAllowed(name))return;
   if(name==='Indicateurs économiques'){
     if(!session||!tileAllowed(name))return;
     universeViewRequest++;
@@ -278,12 +279,9 @@ async function openUniverse(name,{menuRoot=false}={}){
   const orders=name==="Outils d'aide aux commandes";
   if(orders&&session?.features?.menuOnly&&session.user.role!=='admin')return;
   const referenceDocuments=name==='Formations';
-  const employeeDirectoryOrPlanning=['Collaborateurs','Emplois du temps'].includes(name);
-  if(employeeDirectoryOrPlanning&&(!session||!tileAllowed(name)))return;
   const qualityMenu=name==="Outils d'aide à la démarche qualité"||name==='Procédures';
   if((merchandising||referenceDocuments||qualityMenu)&&(!session||!tileAllowed(name)))return;
-  if(session?.features?.menuOnly&&!(name==='Emplois du temps'&&session.user.role!=='admin')&&!orders&&!merchandising&&!referenceDocuments&&!qualityMenu&&name!=='Collaborateurs'&&name!=='Actualités'&&name!=='Laboratoires'&&name!=='Fun'){
-    if(session.user.role!=='admin'||!tileAllowed(name))return;
+  if(session.features?.menuOnly&&session.user.role==='admin'&&!orders&&!merchandising&&!referenceDocuments&&!qualityMenu&&name!=='Collaborateurs'&&name!=='Actualités'&&name!=='Laboratoires'&&name!=='Fun'){
     const request=++universeViewRequest;
     currentUniverse=name;
     try{
@@ -300,7 +298,6 @@ async function openUniverse(name,{menuRoot=false}={}){
     }catch(error){if(currentUniverse===name&&session)q('#global-message').textContent=error.message;}
     return;
   }
-  if(session?.features?.menuOnly&&session.user.role!=='admin'&&((!qualityMenu&&!employeeDirectoryOrPlanning&&!['Fun','Formations',"Outils d'aide au merchandising"].includes(name))||!tileAllowed(name)))return;
   // A retired Scalingo tile cannot be reopened from stale navigation or console calls.
   if(name==='Outils de calculs rapides'&&!q('.grid [data-universe="Outils de calculs rapides"]'))return;
   const viewRequest=++universeViewRequest;
