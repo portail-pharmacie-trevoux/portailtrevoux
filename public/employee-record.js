@@ -40,11 +40,11 @@ export async function renderEmployeeRecord({container,api,person,onClose,onSaved
   }
   if(p.id&&(restrictions?.lifecycleAllowed||allowLifecycle)&&!isAdministrator&&adminMenu){
     const lifecycleStatus=adminStatus;
-    const state=control(p.active===false?'Réactiver le collaborateur':allowLifecycle?'Inactiver':'Désactiver le collaborateur',async()=>{
+    const state=control(p.active===false?'Réactiver le collaborateur':'Désactiver le collaborateur',async()=>{
       adminMenu.open=false;
       if(!confirm((p.active===false?'Réactiver ':'Désactiver ')+[p.firstName,p.lastName].join(' ')+' ? Les informations et historiques seront conservés.'))return;
       state.disabled=true;try{const result=await api('/api/users/'+p.id+(p.active===false?'/restore':''),p.active===false?'POST':'DELETE');await onSaved(result,p.active===false?'Collaborateur réactivé.':'Collaborateur désactivé.');}catch(e){lifecycleStatus.textContent=e.message;adminMenu.open=true;state.disabled=false;}
-    },'btn small');if(!allowLifecycle)adminActions.append(state);
+    },'btn small');adminActions.append(state);
     if(p.active===false&&restrictions?.lifecycleAllowed){const remove=control('Supprimer le collaborateur',async()=>{
       adminMenu.open=false;
       const module=await import('/employee-delete-dialog.js');const word=await module.confirmEmployeeDeletion([p.firstName,p.lastName].join(' '));if(word===null)return;
