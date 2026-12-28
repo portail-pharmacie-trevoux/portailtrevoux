@@ -109,7 +109,7 @@ export function createApp(db,config) {
   registerQualityErrors({app,db,auth,ready,csrf,viewUniverse,fail});
   registerQualityTraining({app,db,auth,ready,viewUniverse,fail,structuredFields:config.trainingAttestationsEnabled===true});
   if(config.trainingAttestationsEnabled===true)registerTrainingAttestationImport({app,db,auth,ready,csrf,viewUniverse,fail});
-  registerQualityServices({app,db,auth,ready,admin,csrf,viewUniverse,fail,uploadParser:express.json({limit:'3mb'})});
+  registerQualityServices({app,db,auth,ready,admin,csrf,viewUniverse,fail,freshDirectory:config.menuOnly===true,uploadParser:express.json({limit:'3mb'})});
   registerContacts({app,db,auth,ready,admin,csrf,viewUniverse,fail,publish});
   registerContactDocuments({app,db,auth,ready,admin,csrf,viewUniverse,fail,uploadParser:express.json({limit:'15mb'})});
   const orderMFA=registerOrderMFA({app,db,auth,ready,csrf,viewUniverse,fail,secret});
