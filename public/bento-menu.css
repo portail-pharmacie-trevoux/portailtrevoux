@@ -211,3 +211,20 @@
 .leave-review-card p{margin:.3rem 0}
 .leave-review-actions{display:flex;gap:8px;margin-top:8px}
 @media(max-width:760px){.leave-review-grid{grid-template-columns:1fr}}
+
+/* Keep the published day summary in the tile's normal flow. */
+#home .bento-menu .planning > .tile-schedule {
+  position: static;
+  min-width: 0;
+  height: auto;
+  margin: 4px 0 0;
+  padding-top: 6px;
+}
+#home .bento-menu .planning .tile-schedule-list {
+  max-height: none;
+  overflow: visible;
+  flex: none;
+}
+#home .bento-menu .planning:has(> .tile-schedule) .bento-week {
+  display: none;
+}
