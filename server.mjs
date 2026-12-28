@@ -116,7 +116,7 @@ export function createApp(db,config) {
   app.use('/api/order-planning',auth,ready,viewUniverse("Outils d'aide aux commandes"),orderMFA.guard);
   registerOrderPlanning({app,db,auth,ready,csrf,viewUniverse,editUniverse,fail,secret});
   if(config.menuOnly===true)registerEconomicIndicators({app,db,auth,ready,admin,csrf,fail,uploadParser:express.json({limit:'28mb'})});
-  registerNews({app,db,auth,ready,csrf,viewUniverse,fail,purgeOnRead:config.purgeNewsOnRead!==false,automationFields:config.messageAutomationAdminEnabled===true,uploadParser:express.json({limit:'15mb'})});
+  registerNews({app,db,auth,ready,csrf,viewUniverse,fail,freshDirectory:config.menuOnly===true,purgeOnRead:config.purgeNewsOnRead!==false,automationFields:config.messageAutomationAdminEnabled===true,uploadParser:express.json({limit:'15mb'})});
    // Administrative CRUD only; scheduling and message delivery remain disabled.
    if(config.messageAutomationAdminEnabled===true)registerMessageAutomationAdmin({app,db,auth,ready,admin,csrf,fail});
   const youtrust=config.youtrustClient||createYoutrust({getSetting,setSetting,deleteSetting:key=>db.query('DELETE FROM settings WHERE key=$1',[key]),secret,origin,fail,config,fetchImpl:config.youtrustFetch});
