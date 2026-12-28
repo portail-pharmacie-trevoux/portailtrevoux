@@ -255,7 +255,7 @@
     grid-template-areas:
       "challenges quality merch docs orders"
       "people quality merch docs orders"
-      "people hr contacts lab economic"
+      "people hr lab contacts economic"
       "fun . . . .";
   }
   #home .bento-menu .home-modules .challenges {grid-area: challenges; min-height: 0}
