@@ -171,7 +171,8 @@ function showHome(){
       }));
     }
   }
-  else {void refreshHomeExtras();void refreshGoogleConnections();}
+  else void refreshGoogleConnections();
+  void refreshHomeExtras();
   q('.section-label>span').textContent=[...document.querySelectorAll('.grid .tile')].some(b=>!b.classList.contains('hidden'))?'Vos espaces autorisés':(q('.grid.bento-menu')?'Aucun espace autorisé.':'Vos tuiles sont masquées. Utilisez « Organiser mes tuiles » pour les réafficher.');
 }
 
@@ -971,7 +972,10 @@ async function renderPublications(name){
 }
 setInterval(()=>{
   if(!session||session.user.mustChange||document.hidden)return;
-  if(session?.features?.menuOnly)return;
+  if(session?.features?.menuOnly){
+    if(!currentUniverse)void refreshHomeExtras();
+    return;
+  }
   void refreshGoogleConnections();if(currentUniverse)void renderPublications(currentUniverse);else void refreshHomeExtras();
 },60000);
 
