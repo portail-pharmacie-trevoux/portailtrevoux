@@ -352,23 +352,7 @@ function renderPeople(){
     const options=node('div','','people-admin-tiles');
     const add=node('details');
     add.append(node('summary','Ajouter un collaborateur'),button('Ouvrir le formulaire',()=>{dialog.close();openEditor();},'btn'));
-    const editPanel=node('details');
-    const label=node('label','Collaborateur');
-    const picker=node('select');picker.id='people-admin-edit-person';label.htmlFor=picker.id;
-    const placeholder=node('option','Choisir un collaborateur');placeholder.value='';picker.append(placeholder);
-    for(const person of people){
-      if(person.role==='admin'&&person.email==='admin-test@portailplus.invalid')continue;
-      const option=node('option',personName(person)+(person.active?'':' · Inactif'));
-      option.value=person.id;picker.append(option);
-    }
-    const open=button('Ouvrir la fiche',()=>{
-      const person=people.find(person=>String(person.id)===picker.value);
-      if(!person)return;
-      dialog.close();void openEmployeeRecord(person);
-    },'btn');
-    open.disabled=true;picker.onchange=()=>{open.disabled=!picker.value;};
-    editPanel.append(node('summary','Modifier / inactiver un collaborateur'),label,picker,open);
-    options.append(add,renderPeopleExcelImport(dialog),editPanel);
+    options.append(add,renderPeopleExcelImport(dialog));
     renderEmployeeDocument(options);
     renderInvitationMail(options);
     const testers=node('details','','people-import');
@@ -585,7 +569,7 @@ async function openEmployeeRecord(person){
   if(session?.user.role!=='admin')return;
   const request=++employeeRecordRequest,userId=session.user.id;const valid=()=>request===employeeRecordRequest&&currentUniverse==='Collaborateurs'&&session?.user.id===userId;
   setPeopleAddActions(false);q('#feedback').textContent='';q('#content').replaceChildren(node('p','Chargement de la fiche…','field-note'));
-  try{const module=await import('/employee-record.js?v=20261227-invitation');if(!valid())return;await module.renderEmployeeRecord({isAdmin:session?.user.role==='admin',container:q('#content'),api,person,allowLifecycle:session.features?.menuOnly===true&&person.role==='employee',invitationSendingEnabled:session.features?.invitationSendingEnabled===true,onClose:()=>reloadPeople(),onSaved:async(result,message)=>{await reloadPeople(message);},onPayroll:openMyPayroll,universes:[...initialTileOrder,'Procédures'],isCurrent:valid});}
+  try{const module=await import('/employee-record.js?v=20261228-lifecycle');if(!valid())return;await module.renderEmployeeRecord({isAdmin:session?.user.role==='admin',container:q('#content'),api,person,allowLifecycle:session.features?.menuOnly===true&&person.role==='employee',invitationSendingEnabled:session.features?.invitationSendingEnabled===true,onClose:()=>reloadPeople(),onSaved:async(result,message)=>{await reloadPeople(message);},onPayroll:openMyPayroll,universes:[...initialTileOrder,'Procédures'],isCurrent:valid});}
   catch(e){if(valid()){q('#content').replaceChildren(node('p',e.message,'error'),button('Retour à l’annuaire',()=>reloadPeople()));}}
 }
 async function openMyPayroll(){
@@ -634,7 +618,7 @@ function renderEmployeeScan(content){
   const area=node('section','','people-import hidden'),body=node('div');area.id='employee-scan-panel';area.append(node('h3','Ajouter un collaborateur à partir d’une fiche de renseignements'),button('Fermer',()=>area.classList.add('hidden')),body);content.append(area);let loaded=false;
   q('#add-from-sheet').onclick=async()=>{area.classList.remove('hidden');if(loaded)return;loaded=true;const userId=session.user.id;const valid=()=>currentUniverse==='Collaborateurs'&&session?.user.id===userId&&area.isConnected;
     try{const module=await import('/employee-import.js');if(!valid())return;await module.renderEmployeeImport({container:body,api,people,isCurrent:valid,onReview:async(person,draft)=>{
-      const record=await import('/employee-record.js?v=20261227-invitation');if(!valid())return;
+      const record=await import('/employee-record.js?v=20261228-lifecycle');if(!valid())return;
       const request=++employeeRecordRequest;const reviewValid=()=>request===employeeRecordRequest&&currentUniverse==='Collaborateurs'&&session?.user.id===userId;
       const cleanup=()=>URL.revokeObjectURL(draft.sourceUrl);setPeopleAddActions(false);
       await record.renderEmployeeRecord({isAdmin:session?.user.role==='admin',container:q('#content'),api,person,draft,universes:[...initialTileOrder,'Procédures'],isCurrent:reviewValid,onPayroll:openMyPayroll,onClose:()=>{cleanup();reloadPeople();},onSaved:async(result,message)=>{cleanup();await reloadPeople(message);}});
