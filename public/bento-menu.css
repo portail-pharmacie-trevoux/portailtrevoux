@@ -228,3 +228,12 @@
 #home .bento-menu .planning:has(> .tile-schedule) .bento-week {
   display: none;
 }
+
+#home .bento-menu .planning .tile-schedule-list {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+#home .bento-menu .planning .tile-schedule-line > b {
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+}
