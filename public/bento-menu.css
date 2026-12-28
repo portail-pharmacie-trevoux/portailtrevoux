@@ -237,3 +237,36 @@
   font-size: 0.875rem;
   font-variant-numeric: tabular-nums;
 }
+
+/* Home arrangement approved for Scalingo. */
+#home .bento-menu .home-modules {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+@media (min-width: 851px) {
+  #home .bento-menu .primary-tiles {
+    grid-template-areas: "planning agenda" "planning messages";
+  }
+  #home .bento-menu .planning {grid-area: planning}
+  #home .bento-menu .agenda {grid-area: agenda}
+  #home .bento-menu .messages {grid-area: messages}
+  #home .bento-menu .home-modules {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    grid-template-rows: minmax(88px, auto) minmax(77px, auto) minmax(92px, auto) auto;
+    grid-template-areas:
+      "challenges quality merch docs orders"
+      "people quality merch docs orders"
+      "people hr contacts lab economic"
+      "fun . . . .";
+  }
+  #home .bento-menu .home-modules .challenges {grid-area: challenges; min-height: 0}
+  #home .bento-menu .home-modules .quality {grid-area: quality}
+  #home .bento-menu .home-modules .merch {grid-area: merch}
+  #home .bento-menu .home-modules .docs {grid-area: docs}
+  #home .bento-menu .home-modules .orders {grid-area: orders}
+  #home .bento-menu .home-modules .people {grid-area: people}
+  #home .bento-menu .home-modules .hr {grid-area: hr}
+  #home .bento-menu .home-modules .contacts {grid-area: contacts}
+  #home .bento-menu .home-modules .lab {grid-area: lab}
+  #home .bento-menu .home-modules .economic {grid-area: economic}
+  #home .bento-menu .home-modules .fun {grid-area: fun}
+}
