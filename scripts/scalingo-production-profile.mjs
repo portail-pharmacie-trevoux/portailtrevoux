@@ -127,6 +127,7 @@ export async function createScalingoProductionApp(db,env,adapters={}){
    const request=req.method+' '+path;
    const sessionRoute=['GET /api/chuck/summary','HEAD /api/chuck/summary','POST /api/chuck/question','PUT /api/chuck/planning-settings','GET /api/me','HEAD /api/me','POST /api/login','POST /api/logout','GET /api/quick-links','HEAD /api/quick-links','PUT /api/quick-links'].includes(request);
    const collaborationRead=['GET','HEAD'].includes(req.method)&&(
+    path==='/api/schedule/today'||
     /^\/api\/(?:collaborateurs\/celebrations|contacts|challenges(?:\/options|\/[1-9]\d*\/logo)?|hr\/(?:documents(?:\/[1-9]\d*\/file)?|signatures)|publications(?:\/[^/]+)?)$/.test(path)||
     /^\/api\/contacts\/[1-9]\d*\/documents(?:\/[1-9]\d*\/file)?$/.test(path)
    );
