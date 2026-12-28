@@ -1,3 +1,5 @@
+import {freshDirectoryCondition} from './collaborateurs.mjs';
+
 export const newsDeadline=(alias='m')=>`LEAST(${alias}.created_at+interval '15 days',COALESCE(((${alias}.expires_on+1)::timestamp AT TIME ZONE 'Europe/Paris'),${alias}.created_at+interval '15 days'))`;
 export function validateNewsExpiry(value,fail,now=new Date()){
  if(value===undefined||value===null||value==='')return null;
@@ -32,10 +34,10 @@ export async function unreadNews(db,userId){
     JOIN team_messages m ON m.id=r.message_id WHERE r.user_id=$1 AND NOT r.seen
     AND (r.archived OR ${newsDeadline()}>now())`,[userId])).rows[0]?.unread||0;
 }
-export function registerNews({app,db,auth,ready,csrf,viewUniverse,fail,uploadParser,purgeOnRead=true,automationFields=false}){
+export function registerNews({app,db,auth,ready,csrf,viewUniverse,fail,uploadParser,purgeOnRead=true,automationFields=false,freshDirectory=false}){
   const access=viewUniverse('Actualités');
   app.get('/api/news/recipients',auth,ready,access,async(req,res)=>{
-    res.json((await db.query('SELECT id,name FROM users WHERE active=TRUE ORDER BY last_name,first_name,id')).rows);
+    res.json((await db.query(`SELECT id,name FROM users WHERE active=TRUE${freshDirectory?` AND (${freshDirectoryCondition})`:''} ORDER BY last_name,first_name,id`,freshDirectory?[req.auth.id]:[])).rows);
   });
   app.get('/api/news',auth,ready,access,async(req,res)=>{
     if(purgeOnRead)await purgeNews(db);
@@ -67,7 +69,7 @@ export function registerNews({app,db,auth,ready,csrf,viewUniverse,fail,uploadPar
     const {text,recipients,priority}=validateMessage(req.body,fail);const title=validateNewsTitle(req.body.title,fail);const expiresOn=validateNewsExpiry(req.body.expiresOn,fail);const replyTo=req.body.replyTo??null;if(replyTo!==null&&(!Number.isSafeInteger(replyTo)||replyTo<1))throw fail(400,'Message d’origine invalide.');
     // One atomic statement: every selected recipient must still be active.
     const {rows}=await db.query(`WITH targets AS MATERIALIZED (
-      SELECT id FROM users WHERE active=TRUE AND id=ANY($1::int[]) FOR SHARE
+      SELECT id FROM users WHERE active=TRUE AND id=ANY($1::int[])${freshDirectory?` AND (${freshDirectoryCondition.replaceAll('$1','$2')})`:''} FOR SHARE
     ), parent AS MATERIALIZED (
       SELECT p.id,p.sender_id,COALESCE(p.thread_id,p.id) AS thread_id FROM team_messages p JOIN team_message_recipients pr ON pr.message_id=p.id
       WHERE p.id=$9::int AND pr.user_id=$2 AND (pr.archived OR ${newsDeadline('p')}>now()) AND p.sender_id IS NOT NULL FOR SHARE OF p
