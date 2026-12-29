@@ -16,7 +16,7 @@ export async function renderEmployeeRecord({container,api,person,onClose,onSaved
     adminMenu=el('details','','admin-menu employee-record-admin');
     const summary=el('summary','Admin');summary.setAttribute('aria-label','Admin — fiche collaborateur');
     adminActions=el('div','','employee-record-admin-actions');adminStatus=el('p');adminStatus.setAttribute('role','status');
-    const manage=control('Gérer les droits',()=>{adminMenu.open=false;permissions.tabIndex=-1;permissions.focus({preventScroll:true});permissions.scrollIntoView({behavior:'smooth',block:'center'});});
+    const manage=control('Gérer les droits',()=>{adminMenu.closest('dialog')?.close();adminMenu.open=false;permissions.tabIndex=-1;permissions.focus({preventScroll:true});permissions.scrollIntoView({behavior:'smooth',block:'center'});});
     if(!allowLifecycle)adminActions.append(manage);
     if(allowLifecycle&&p.id&&!isAdministrator){
       const email=p.email?.trim();

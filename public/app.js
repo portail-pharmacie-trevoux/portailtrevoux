@@ -1,40 +1,85 @@
-// Reuse the Collaborateurs modal for Administration disclosures.
-document.addEventListener('click', event => {
-  const summary=event.target.closest('details.admin-menu > summary');
-  if(!summary)return;
-  event.preventDefault();
-
-  const menu=summary.parentElement;
-  const trigger=document.createElement('button');
-  trigger.type='button';
-  trigger.className='btn admin-menu-trigger';
-  trigger.textContent='Administration';
-  trigger.setAttribute('aria-haspopup','dialog');
-
-  const dialog=document.createElement('dialog');
-  dialog.className='people-administration-dialog universe-administration-dialog';
-  dialog.setAttribute('aria-label','Administration');
-  const header=document.createElement('header');
-  const heading=document.createElement('h2');
-  heading.textContent='Administration';
-  const close=document.createElement('button');
-  close.type='button';
-  close.className='btn';
-  close.textContent='Fermer';
-  close.onclick=()=>dialog.close();
-  header.append(heading,close);
-
-  menu.before(trigger,dialog);
-  summary.hidden=true;
-  menu.open=true;
-  dialog.append(header,menu);
-  trigger.onclick=()=>dialog.showModal();
-  dialog.addEventListener('close',()=>trigger.focus());
-  menu.addEventListener('click',()=>{
-    if(dialog.open&&dialog.closest('[hidden]'))dialog.close();
-  });
-  dialog.showModal();
-});
+// Administration: one stable page button and the same dialog on every universe.
+// Keep each module's original controls, event listeners, and permission checks.
+// Quick links on the home page deliberately keep their own inline disclosure.
+function installAdministrationControls(){
+  const detail=document.querySelector('#detail');
+  if(!detail||typeof HTMLDialogElement==='undefined'||!HTMLDialogElement.prototype.showModal)return;
+  const selector='details.admin-menu:not([data-admin-dialog-ready])';
+  const visible=element=>element.isConnected&&!element.closest('[hidden],.hidden');
+  function mount(menu){
+    if(menu.closest('dialog')||menu.matches('.quick-links-admin'))return;
+    const summary=menu.querySelector(':scope > summary');
+    if(!summary)return;
+    const raw=summary.textContent.trim();
+    const label=raw==='Admin'?'Administration':raw;
+    const title=summary.getAttribute('aria-label')?.replace(/^Admin\b/,'Administration')||label;
+    const slot=document.createElement('div');
+    slot.className='admin-control-slot';
+    if(menu.classList.contains('module-review-admin'))slot.classList.add('admin-control-review');
+    if(menu.classList.contains('employee-record-admin'))slot.classList.add('admin-control-record');
+    const trigger=document.createElement('button');
+    trigger.type='button';
+    trigger.className='btn admin-menu-trigger';
+    trigger.textContent=label;
+    trigger.setAttribute('aria-label',title);
+    trigger.setAttribute('aria-haspopup','dialog');
+    trigger.setAttribute('aria-expanded','false');
+    const dialog=document.createElement('dialog');
+    dialog.className='people-administration-dialog universe-administration-dialog';
+    dialog.setAttribute('aria-label',title);
+    const header=document.createElement('header');
+    const heading=document.createElement('h2');
+    heading.textContent=label;
+    const close=document.createElement('button');
+    close.type='button';
+    close.className='btn';
+    close.textContent='Fermer';
+    close.onclick=()=>dialog.close();
+    header.append(heading,close);
+    // The slot stays in the same grid/toolbar cell, whether the dialog is open or closed.
+    menu.dataset.adminDialogReady='true';
+    const initiallyOpen=menu.open;
+    menu.before(slot);
+    slot.append(trigger,dialog);
+    summary.hidden=true;
+    dialog.append(header,menu);
+    function open(){
+      if(!visible(slot)||dialog.open)return;
+      menu.open=true;
+      dialog.showModal();
+      trigger.setAttribute('aria-expanded','true');
+    }
+    trigger.addEventListener('click',event=>{
+      event.stopPropagation();
+      open();
+    });
+    // RH and the employee record also open or close their native details from
+    // other actions. Keep that contract rather than trapping the controls.
+    menu.addEventListener('toggle',()=>{
+      if(menu.open){if(!dialog.open)open();}
+      else if(dialog.open)dialog.close();
+    });
+    dialog.addEventListener('close',()=>{
+      if(dialog.open)return;
+      menu.open=false;
+      trigger.setAttribute('aria-expanded','false');
+      if(visible(slot)&&document.activeElement===document.body)trigger.focus();
+    });
+    if(initiallyOpen)open();
+  }
+  function reconcile(){
+    detail.querySelectorAll(selector).forEach(mount);
+    detail.querySelectorAll('.universe-administration-dialog[open]').forEach(dialog=>{
+      if(!visible(dialog))dialog.close();
+    });
+  }
+  const observer=new MutationObserver(reconcile);
+  observer.observe(detail,{subtree:true,childList:true,attributes:true,attributeFilter:['hidden']});
+  const visibilityObserver=new MutationObserver(reconcile);
+  visibilityObserver.observe(detail,{attributes:true,attributeFilter:['class']});
+  reconcile();
+}
+installAdministrationControls();
 
 function mealIcon(cls=''){const icon=document.createElement('span');icon.className='meal-plate-icon '+cls;icon.setAttribute('aria-hidden','true');icon.innerHTML='<svg viewBox="0 0 32 32" width="22" height="22" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><circle cx="16" cy="16" r="14" fill="#fff" stroke="#84949e" stroke-width="1.5"/><circle cx="16" cy="16" r="10.5" fill="#f5f7f8" stroke="#d6dfe3"/><path d="M9 19 C8 9 24 9 23 19" fill="none" stroke="#873d20" stroke-width="7" stroke-linecap="round"/><path d="M9 19 C8 9 24 9 23 19" fill="none" stroke="#cb7339" stroke-width="5" stroke-linecap="round"/><path d="M11 12l2 3m3-5v3m5-1l-2 3" fill="none" stroke="#8b421f" stroke-width="1.4" stroke-linecap="round"/></svg>';return icon;}
 let calendarDay='',calendarQuery='',merchandisingReminderMonth=null;
@@ -566,7 +611,7 @@ async function openEmployeeRecord(person){
   if(session?.user.role!=='admin')return;
   const request=++employeeRecordRequest,userId=session.user.id;const valid=()=>request===employeeRecordRequest&&currentUniverse==='Collaborateurs'&&session?.user.id===userId;
   setPeopleAddActions(false);q('#feedback').textContent='';q('#content').replaceChildren(node('p','Chargement de la fiche…','field-note'));
-  try{const module=await import('/employee-record.js?v=20261228-lifecycle');if(!valid())return;await module.renderEmployeeRecord({isAdmin:session?.user.role==='admin',container:q('#content'),api,person,allowLifecycle:session.features?.menuOnly===true&&person.role==='employee',invitationSendingEnabled:session.features?.invitationSendingEnabled===true,onClose:()=>reloadPeople(),onSaved:async(result,message)=>{await reloadPeople(message);},onPayroll:openMyPayroll,universes:[...initialTileOrder,'Procédures'],isCurrent:valid});}
+  try{const module=await import('/employee-record.js?v=20261229-admin-unification-v2');if(!valid())return;await module.renderEmployeeRecord({isAdmin:session?.user.role==='admin',container:q('#content'),api,person,allowLifecycle:session.features?.menuOnly===true&&person.role==='employee',invitationSendingEnabled:session.features?.invitationSendingEnabled===true,onClose:()=>reloadPeople(),onSaved:async(result,message)=>{await reloadPeople(message);},onPayroll:openMyPayroll,universes:[...initialTileOrder,'Procédures'],isCurrent:valid});}
   catch(e){if(valid()){q('#content').replaceChildren(node('p',e.message,'error'),button('Retour à l’annuaire',()=>reloadPeople()));}}
 }
 async function openMyPayroll(){
@@ -615,7 +660,7 @@ function renderEmployeeScan(content){
   const area=node('section','','people-import hidden'),body=node('div');area.id='employee-scan-panel';area.append(node('h3','Ajouter un collaborateur à partir d’une fiche de renseignements'),button('Fermer',()=>area.classList.add('hidden')),body);content.append(area);let loaded=false;
   q('#add-from-sheet').onclick=async()=>{area.classList.remove('hidden');if(loaded)return;loaded=true;const userId=session.user.id;const valid=()=>currentUniverse==='Collaborateurs'&&session?.user.id===userId&&area.isConnected;
     try{const module=await import('/employee-import.js');if(!valid())return;await module.renderEmployeeImport({container:body,api,people,isCurrent:valid,onReview:async(person,draft)=>{
-      const record=await import('/employee-record.js?v=20261228-lifecycle');if(!valid())return;
+      const record=await import('/employee-record.js?v=20261229-admin-unification-v2');if(!valid())return;
       const request=++employeeRecordRequest;const reviewValid=()=>request===employeeRecordRequest&&currentUniverse==='Collaborateurs'&&session?.user.id===userId;
       const cleanup=()=>URL.revokeObjectURL(draft.sourceUrl);setPeopleAddActions(false);
       await record.renderEmployeeRecord({isAdmin:session?.user.role==='admin',container:q('#content'),api,person,draft,universes:[...initialTileOrder,'Procédures'],isCurrent:reviewValid,onPayroll:openMyPayroll,onClose:()=>{cleanup();reloadPeople();},onSaved:async(result,message)=>{cleanup();await reloadPeople(message);}});
