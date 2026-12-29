@@ -69,7 +69,7 @@ export function changedScheduleUsers(previous={},draft={}){
  return [...users];
 }
 export function registerSchedule({app,db,auth,ready,admin,csrf,canAccess,canModify,fail,freshDirectory=false}){
-  const tools=registerScheduleTools({app,db,auth,ready,admin,csrf,canAccess,fail});
+  const tools=registerScheduleTools({app,db,auth,ready,admin,csrf,canAccess,fail,personalLeaveForAll:freshDirectory});
   const access=(req,res,next)=>canAccess(req.auth,'Emplois du temps')?next():next(fail(403,'Accès refusé.'));
   const editor=(req,res,next)=>canModify(req.auth,'Emplois du temps')?next():next(fail(403,'Vous pouvez uniquement consulter le planning.'));
   const conflict=()=>fail(409,'Le planning a été modifié entre-temps. Rechargez la semaine avant de continuer.');

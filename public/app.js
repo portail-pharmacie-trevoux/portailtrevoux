@@ -204,6 +204,19 @@ function showHome(){
   currentUniverse=null;q('#welcome-name').textContent=session.user.name;applyTileOrder();q('#login').classList.add('hidden');q('#detail').classList.add('hidden');q('#global-message').textContent='';q('#home').classList.remove('hidden');q('#logout').classList.remove('hidden');q('#account').classList.remove('hidden');
   q('#session-name').textContent=session.user.name+(session.user.role==='admin'?' · Administrateur':'');
   applyTileVisibility();ensureChuck();
+  q('#personal-leave-shortcut')?.remove();
+  if(session.features?.menuOnly&&!tileAllowed('Emplois du temps')){
+    const user=session.user;
+    const shortcut=button('Demande de congés',async()=>{
+      try{
+        const tools=await import('/schedule-tools.js');
+        if(session?.user.id!==user.id||currentUniverse!==null||session.user.mustChange)return;
+        await tools.openLeaveRequests({api,user,dialogFactory:scheduleDialog});
+      }catch(e){error(e);}
+    },'btn primary');
+    shortcut.id='personal-leave-shortcut';
+    q('#home .section-label').after(shortcut);
+  }
   if(q('#home .bento-menu'))void refreshBentoAgendaHome();
   if(session.features?.menuOnly){
     const week=q('#bento-week');

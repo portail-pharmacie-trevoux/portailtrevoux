@@ -13,6 +13,7 @@ import {scalingoHomepage,registerScalingoRetiredCalculations} from './scalingo-r
 import {registerScalingoWwwRedirect} from './scalingo-www-redirect.mjs';
 import {registerScalingoTrevouxEntry} from './scalingo-trevoux-entry-preview.mjs';
 import {scalingoAdminAuth,scalingoUniverseBoundary} from './scalingo-universal-rights.mjs';
+import {isPersonalLeaveRoute} from './scalingo-personal-leave.mjs';
 import {registerScalingoEmployeeRecords} from './scalingo-employee-records-preview.mjs';
 import {registerScalingoAccountManagement} from './scalingo-accounts-preview.mjs';
 import {createWebProductSearch} from '../merchandising-web-identity.mjs';
@@ -210,7 +211,7 @@ export async function createScalingoProductionApp(db,env,adapters={}){
  if(config.menuOnly){
   const admin=scalingoAdminAuth(db,config.allowsPortalUser);
   gate.use((req,res,next)=>{
-   if(!freshDirectoryRoute(req))return next();
+   if(!freshDirectoryRoute(req)||isPersonalLeaveRoute(req))return next();
    if(['GET','HEAD'].includes(req.method)&&['/api/users','/api/schedule','/api/schedule-posts','/api/collaborateurs/me/payroll'].includes(req.path))return next();
    return admin(req,res,async error=>{
     if(error)return next(error);

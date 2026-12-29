@@ -5,9 +5,10 @@ import {scalingoHomepage} from '../scripts/scalingo-retired-calculations-preview
 
 const read=path=>readFileSync(new URL('../'+path,import.meta.url),'utf8');
 
-test('Scalingo publishes an aligned administration stylesheet and script revision',()=>{
+test('Scalingo publishes the administration stylesheets and current script revision',()=>{
   const html=scalingoHomepage({bento:true});
-  for(const path of ['/app.js','/styles.css','/bento-menu.css']){
+  assert.ok(html.includes('/app.js?v=20261229-personal-leave'));
+  for(const path of ['/styles.css','/bento-menu.css']){
     assert.ok(html.includes(path+'?v=20261229-admin-unification-v2'),path);
   }
   assert.ok(html.includes('/chuck-assistant.css?v=3'));

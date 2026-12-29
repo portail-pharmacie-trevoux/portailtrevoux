@@ -29,3 +29,44 @@ test('Demandes privées, identité serveur, décision administrateur, révisions
  assert.equal((await request('/api/schedule-posts',{name:'Comptoir',color:'#aabbcc'})).status,201);await tools.validatePostIds({postIds:[1,null,1]});await assert.rejects(()=>tools.validatePostIds({postIds:[99]}));assert.equal((await request('/api/schedule-posts/1',{name:'Comptoir',color:'#335577',active:false,revision:1},'PUT')).status,200);assert.equal(posts[0].active,false);await assert.rejects(()=>tools.validatePostIds({postIds:[1]}));await tools.validatePostIds({postIds:[1]}, {postIds:[1]});await assert.rejects(()=>tools.validatePostIds({postIds:[1,1]},{postIds:[1]}));assert.equal((await request('/api/schedule-posts/1',{name:'Comptoir',color:'#335577',revision:1},'PUT')).status,409);
  actor={id:1,role:'employee'};assert.equal((await (await request('/api/leave-requests')).json()).length,1);assert.equal((await request('/api/leave-requests/1/cancel',{revision:2})).status,409);actor={id:2,role:'employee'};assert.equal((await request('/api/leave-requests/2/cancel',{revision:1})).status,200);
 });
+
+test('Scalingo: chaque collaborateur actif peut gérer ses demandes personnelles sans droit planning',async t=>{
+ let actor={id:1,role:'employee'},items=[],count=0;
+ const db={query:async(sql,a=[])=>{
+  if(sql.startsWith('SELECT l.id'))return{rows:items.filter(r=>r.user_id===a[0])};
+  if(sql.startsWith('INSERT INTO leave_requests')){
+   if(a[0]===3)return{rows:[]};
+   const row={id:++count,user_id:a[0],status:'pending',revision:1};items.push(row);return{rows:[row]};
+  }
+  if(sql.startsWith("UPDATE leave_requests SET status='cancelled'")){
+   const row=items.find(r=>r.id===a[0]&&r.user_id===a[1]&&r.revision===a[2]&&r.status==='pending');
+   if(!row)return{rows:[]};row.status='cancelled';row.revision++;return{rows:[row]};
+  }
+  throw Error('Unexpected query');
+ }};
+ const app=express();app.use(express.json());
+ const auth=(req,res,next)=>{if(!actor)return next(fail(401,'Connexion requise'));req.auth=actor;next();};
+ const pass=(req,res,next)=>next(),admin=(req,res,next)=>actor.role==='admin'?next():next(fail(403,'Admin')),csrf=(req,res,next)=>req.headers['x-csrf-token']==='test'?next():next(fail(403,'CSRF'));
+ registerScheduleTools({app,db,auth,ready:pass,admin,csrf,canAccess:()=>false,fail,personalLeaveForAll:true});
+ app.use((e,req,res,next)=>res.status(e.status||500).json({error:e.message}));
+ const server=app.listen(0);t.after(()=>server.close());
+ const request=(path,body,token='test')=>fetch('http://127.0.0.1:'+server.address().port+path,body===undefined?{}:{method:'POST',headers:{'content-type':'application/json','x-csrf-token':token},body:JSON.stringify(body)});
+ assert.equal((await request('/api/schedule-posts')).status,403);
+ assert.equal((await request('/api/leave-requests?scope=mine')).status,200);
+ assert.equal((await request('/api/leave-requests',leave,'bad')).status,403);
+ assert.equal((await request('/api/leave-requests',{...leave,collaboratorId:2})).status,403);
+ assert.equal((await request('/api/leave-requests',leave)).status,201);
+ assert.equal((await request('/api/leave-requests?scope=team')).status,403);
+ assert.equal((await request('/api/leave-requests/1/preview')).status,403);
+ assert.equal((await request('/api/leave-requests/1/review',{revision:1,status:'approved',note:''})).status,403);
+ assert.equal((await request('/api/leave-requests/1/cancel-approved',{revision:1})).status,403);
+ actor={id:2,role:'employee'};
+ assert.deepEqual(await (await request('/api/leave-requests')).json(),[]);
+ assert.equal((await request('/api/leave-requests/1/cancel',{revision:1})).status,409);
+ actor={id:1,role:'employee'};
+ assert.equal((await request('/api/leave-requests/1/cancel',{revision:1})).status,200);
+ actor={id:3,role:'employee'};
+ assert.equal((await request('/api/leave-requests',leave)).status,409);
+ actor=null;assert.equal((await request('/api/leave-requests')).status,401);
+ assert.equal((await request('/api/leave-requests',leave)).status,401);
+});
