@@ -902,6 +902,17 @@ function parseMusicCSV(text){
   return tracks;
 }
 
+const bentoTilesWithoutNews = new Set([
+  "Outils d'aide à la démarche qualité",
+  "Outils d'aide au merchandising",
+  'Formations',
+  "Outils d'aide aux commandes",
+  'Ressources humaines',
+  'Laboratoires',
+  'Indicateurs économiques',
+  'Contacts utiles',
+]);
+
 let homeExtrasPending=false;
 async function refreshHomeExtras(){
   if(!session||session.user.mustChange||homeExtrasPending)return;
@@ -912,6 +923,7 @@ async function refreshHomeExtras(){
     if(session?.user.id!==userId)return;
     document.querySelectorAll('.grid .tile').forEach(tile=>{
       tile.querySelector('.tile-news')?.remove();
+      if(tile.closest('.bento-menu')&&bentoTilesWithoutNews.has(tile.dataset.universe))return;
       if(tile.dataset.universe==='Actualités'&&results[1].status==='fulfilled')tile.querySelector('.bento-pending')?.remove();
       if(tile.classList.contains('tool-tile')||tile.classList.contains('primary-space')||['Collaborateurs','Contacts utiles','Agenda','Emplois du temps','Fun','Passerelle groupement'].includes(tile.dataset.universe))return;
       const count=news.find(n=>n.universe===tile.dataset.universe)?.unread||0;
