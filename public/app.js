@@ -277,7 +277,6 @@ async function openUniverse(name,{menuRoot=false}={}){
   if(name==='Agenda'&&q('#home .bento-menu')&&tileAllowed(name))return openBentoAgenda();
   const merchandising=name==="Outils d'aide au merchandising";
   const orders=name==="Outils d'aide aux commandes";
-  if(orders&&session?.features?.menuOnly&&session.user.role!=='admin')return;
   const referenceDocuments=name==='Formations';
   const qualityMenu=name==="Outils d'aide à la démarche qualité"||name==='Procédures';
   if((merchandising||referenceDocuments||qualityMenu)&&(!session||!tileAllowed(name)))return;
