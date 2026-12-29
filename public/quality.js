@@ -1,4 +1,32 @@
 const el=(tag,text='',cls='')=>{const n=document.createElement(tag);n.textContent=text;if(cls)n.className=cls;return n;};
+function qualitySnapshot(){
+ const section=el('section','','quality-snapshot');
+ const heading=el('h3','Bilan qualité de l’officine','quality-snapshot-heading');
+ heading.id='quality-snapshot-heading';
+ section.setAttribute('aria-labelledby',heading.id);
+ section.append(heading,el('p','Autoévaluation Ma DQO Perso · 29 décembre 2026','field-note'));
+ const scores=[
+  ['Score global',59,74,74],
+  ['Prise en charge et information des usagers',50,84,83],
+  ['Dispensation',62,79,77],
+  ['Missions et services',59,68,67],
+  ['Moyens de fonctionnement de l’officine',61,75,75]
+ ];
+ const list=el('div','','quality-snapshot-grid');
+ for(const [label,score,national,regional] of scores){
+  const card=el('article','','quality-snapshot-card');
+  card.append(el('h4',label),el('strong',score+' %','quality-snapshot-score'));
+  const gauge=el('meter','','quality-snapshot-meter');
+  gauge.min=0;
+  gauge.max=100;
+  gauge.value=score;
+  gauge.setAttribute('aria-label',label+' · score de l’officine');
+  card.append(gauge,el('p','National '+national+' % · Régional '+regional+' %','quality-snapshot-reference'));
+  list.append(card);
+ }
+ section.append(list);
+ return section;
+}
 export function renderQuality({container,api,isCurrent=()=>true,onOpenProcedures,canAccessProcedures=true}) {
  const grid=el('div','','quality-hub'),status=el('p','','field-note'),support=el('div','','quality-hub quality-hub-resources');support.style.marginTop='24px';support.setAttribute('aria-label','Procédures et référents services');status.setAttribute('role','status');
  if(canAccessProcedures&&onOpenProcedures){const procedures=el('button','Procédures','btn primary quality-action');procedures.type='button';procedures.onclick=onOpenProcedures;support.append(procedures);}
@@ -6,7 +34,7 @@ export function renderQuality({container,api,isCurrent=()=>true,onOpenProcedures
   const button=el('button',title,'btn primary quality-action');button.type='button';
   button.onclick=()=>{if(title==='Suivi des formations'){void import('./quality-training.js').then(m=>{if(isCurrent()&&container.contains(grid))m.renderQualityTraining({container,api,isCurrent,onBack:()=>renderQuality({container,api,isCurrent,onOpenProcedures,canAccessProcedures})});}).catch(e=>status.textContent=e.message);}else if(title==='Suivi des appels aux prescripteurs'){void import('./quality-prescriber-calls.js').then(m=>{if(isCurrent()&&container.contains(grid))m.renderPrescriberCalls({container,api,isCurrent,onBack:()=>renderQuality({container,api,isCurrent,onOpenProcedures,canAccessProcedures})});}).catch(e=>status.textContent=e.message);}else if(title==='Suivi des rejets tiers payant'){void import('./quality-tiers-payant.js').then(m=>{if(isCurrent()&&container.contains(grid))m.renderTiersPayant({container,api,isCurrent,onBack:()=>renderQuality({container,api,isCurrent,onOpenProcedures,canAccessProcedures})});}).catch(e=>status.textContent=e.message);}else if(title==='Suivi des relevés de température'){void import('./temperatures.js?v=20261223-import-loading').then(m=>{if(isCurrent()&&container.contains(grid))m.renderTemperatures({container,api,isCurrent,onBack:()=>renderQuality({container,api,isCurrent,onOpenProcedures,canAccessProcedures})});}).catch(e=>status.textContent=e.message);}else if(title==='Suivi des erreurs de délivrance'){void import('./quality-errors.js?v=20261223-compact-headers').then(m=>{if(isCurrent()&&container.contains(grid))m.renderQualityErrors({container,api,isCurrent,onBack:()=>renderQuality({container,api,isCurrent,onOpenProcedures,canAccessProcedures})});}).catch(e=>status.textContent=e.message);}else if(title==='Référents services')void renderServices();else status.textContent=title+' : contenu à venir.';};(title==='Référents services'?support:grid).append(button);
  }
- container.replaceChildren(grid,support,status);
+ container.replaceChildren(qualitySnapshot(),grid,support,status);
  async function renderServices(){
   const back=el('button','← Démarche qualité','btn');back.type='button';back.onclick=()=>renderQuality({container,api,isCurrent,onOpenProcedures,canAccessProcedures});
   const area=el('div'),error=el('p','','error');error.setAttribute('role','alert');container.replaceChildren(back,el('h3','Référents services'),area,error);
