@@ -70,7 +70,20 @@ function table(headers, empty) {
   return rows;
 }
 
+// Capture the input before module-review moves it into the navigation toolbar.
+export function createScheduleDayNavigator(panels) {
+  const dayView=panels.find(entry=>entry.name==='Jour');
+  const dayPicker=dayView.panel.querySelector('[data-field="Date"]');
+  return day=>{
+    dayPicker.value=day;
+    dayView.button.click();
+    dayPicker.dispatchEvent(new Event('change'));
+    dayPicker.focus();
+  };
+}
+
 export function mountScheduleReview(panels,{api,user,root,editScheduleDay,paintSchedulePost,scheduleLabels}) {
+  const openScheduleDay=createScheduleDayNavigator(panels);
   const byName = name => panels.find(entry => entry.name === name).panel;
   const find = (panel, name) => panel.querySelector('[data-field="'+name+'"]');
   const today = localDate.format(new Date());
@@ -245,16 +258,9 @@ export function mountScheduleReview(panels,{api,user,root,editScheduleDay,paintS
             output.append(actions);
           }
           const grid=table(['Collaborateur',...days.map(day=>dayHeading.format(dateAt(day))),'Total de la semaine'],'Aucun collaborateur dans cette vue.');
-          const dayView=panels.find(entry=>entry.name==='Jour');
-          const dayPicker=find(dayView.panel,'Date');
           days.forEach((day,index)=>{
             const header=grid.tHead.rows[0].cells[index+1];
-            const openDay=button(header.textContent,()=>{
-              dayPicker.value=day;
-              dayView.button.click();
-              dayPicker.dispatchEvent(new Event('change'));
-              dayPicker.focus();
-            });
+            const openDay=button(header.textContent,()=>openScheduleDay(day));
             openDay.setAttribute('aria-label','Afficher le planning du '+fullDayHeading.format(dateAt(day)));
             header.replaceChildren(openDay);
           });

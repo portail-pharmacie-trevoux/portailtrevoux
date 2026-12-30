@@ -326,7 +326,7 @@ export function renderModuleReview(container, universe, scheduleContext) {
     });
   }
   if (universe === 'Emplois du temps') {
-    void import('/schedule-review.js?v=20261230-leave-flow').then(({mountScheduleReview}) => {
+    void import('/schedule-review.js?v=20261230-day-navigation').then(({mountScheduleReview}) => {
       mountScheduleReview(panels,{...scheduleContext,root});
       for(const [name,fieldName] of [['Jour','Date'],['Semaine','Semaine'],['Mois','Mois']]){
         const entry=panels.find(panel=>panel.name===name);
