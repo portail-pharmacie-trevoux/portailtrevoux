@@ -1,4 +1,9 @@
-import {freshDirectoryCondition} from './collaborateurs.mjs';
+import {sarahDirectoryIdentity} from './collaborateurs.mjs';
+
+// The production owner predates the new directory. Include that account for every
+// sender and apply exactly the same scope to listing, sending and replying.
+const recipientDirectoryCondition=(selfParam,ownerParam)=>
+  `((directory_key LIKE 'scalingo-new-directory:%' OR id=$${selfParam} OR (${sarahDirectoryIdentity}) OR (role='admin' AND email=$${ownerParam})) AND COALESCE(lower(btrim(email)),'')<>'admin-test@portailplus.invalid')`;
 
 export const newsDeadline=(alias='m')=>`LEAST(${alias}.created_at+interval '15 days',COALESCE(((${alias}.expires_on+1)::timestamp AT TIME ZONE 'Europe/Paris'),${alias}.created_at+interval '15 days'))`;
 export function validateNewsExpiry(value,fail,now=new Date()){
@@ -39,10 +44,10 @@ export async function unreadNews(db,userId,{autoArchive=false}={}){
     JOIN team_messages m ON m.id=r.message_id WHERE r.user_id=$1 AND NOT r.seen
     AND (r.archived OR ${newsDeadline()}>now()) ${autoArchive?'AND NOT r.archived':''}`,[userId])).rows[0]?.unread||0;
 }
-export function registerNews({app,db,auth,ready,csrf,viewUniverse,fail,uploadParser,purgeOnRead=true,automationFields=false,freshDirectory=false,autoArchive=false}){
+export function registerNews({app,db,auth,ready,csrf,viewUniverse,fail,uploadParser,purgeOnRead=true,automationFields=false,freshDirectory=false,initialAccessEmail=null,autoArchive=false}){
   const access=viewUniverse('Actualités');
   app.get('/api/news/recipients',auth,ready,access,async(req,res)=>{
-    res.json((await db.query(`SELECT id,name FROM users WHERE active=TRUE${freshDirectory?` AND (${freshDirectoryCondition})`:''} ORDER BY last_name,first_name,id`,freshDirectory?[req.auth.id]:[])).rows);
+    res.json((await db.query(`SELECT id,name FROM users WHERE active=TRUE${freshDirectory?` AND ${recipientDirectoryCondition(1,2)}`:''} ORDER BY last_name,first_name,id`,freshDirectory?[req.auth.id,initialAccessEmail]:[])).rows);
   });
   app.get('/api/news',auth,ready,access,async(req,res)=>{
     if(purgeOnRead)await purgeNews(db);
@@ -74,7 +79,7 @@ export function registerNews({app,db,auth,ready,csrf,viewUniverse,fail,uploadPar
     const {text,recipients,priority}=validateMessage(req.body,fail);const title=validateNewsTitle(req.body.title,fail);const expiresOn=validateNewsExpiry(req.body.expiresOn,fail);const replyTo=req.body.replyTo??null;if(replyTo!==null&&(!Number.isSafeInteger(replyTo)||replyTo<1))throw fail(400,'Message d’origine invalide.');
     // One atomic statement: every selected recipient must still be active.
     const {rows}=await db.query(`WITH targets AS MATERIALIZED (
-      SELECT id FROM users WHERE active=TRUE AND id=ANY($1::int[])${freshDirectory?` AND (${freshDirectoryCondition.replaceAll('$1','$2')})`:''} FOR SHARE
+      SELECT id FROM users WHERE active=TRUE AND id=ANY($1::int[])${freshDirectory?` AND ${recipientDirectoryCondition(2,12)}`:''} FOR SHARE
     ), parent AS MATERIALIZED (
       SELECT p.id,p.sender_id,COALESCE(p.thread_id,p.id) AS thread_id FROM team_messages p JOIN team_message_recipients pr ON pr.message_id=p.id
       WHERE p.id=$9::int AND pr.user_id=$2 AND (pr.archived OR ${newsDeadline('p')}>now()) AND p.sender_id IS NOT NULL FOR SHARE OF p
@@ -85,7 +90,7 @@ export function registerNews({app,db,auth,ready,csrf,viewUniverse,fail,uploadPar
     ), deliveries AS (
       INSERT INTO team_message_recipients(message_id,user_id)
       SELECT message.id,targets.id FROM message CROSS JOIN targets RETURNING message_id
-    ) SELECT message.id,(SELECT COUNT(*)::int FROM deliveries) AS sent FROM message`,[recipients,req.auth.id,req.auth.name,text,priority,attachment?.fileName||null,attachment?.fileType||null,attachment?.bytes||null,replyTo,expiresOn,title]);
+    ) SELECT message.id,(SELECT COUNT(*)::int FROM deliveries) AS sent FROM message`,[recipients,req.auth.id,req.auth.name,text,priority,attachment?.fileName||null,attachment?.fileType||null,attachment?.bytes||null,replyTo,expiresOn,title,...(freshDirectory?[initialAccessEmail]:[])]);
     if(!rows[0])throw fail(409,replyTo?'Le message d’origine est indisponible ou son expéditeur n’est plus actif. Actualisez les messages avant de répondre.':'Un destinataire n’est plus actif. Actualisez la liste avant de renvoyer le message.');
     res.status(201).json({ok:true,sent:rows[0].sent});
   });
