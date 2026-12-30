@@ -62,11 +62,22 @@ export async function setStockWorkerMode(db,mode){
  await transaction(db,(c,s)=>write(c,{...s,mode,lease:null}));
  return {mode,schedule:modes[mode]};
 }
-export async function readWorkerStatus(db,now=new Date()){
- const s=await read(db),online=!!s.tokenHash&&!!s.lastSeenAt&&now.getTime()-Date.parse(s.lastSeenAt)<heartbeatAge;
- const mode=modeOf(s);return {paired:!!s.tokenHash,online,mode,dashboardOpen:s.dashboardOpen===true,withinSchedule:workerSlot(now,mode,s.dashboardOpen===true)!==null,lastSeenAt:s.lastSeenAt||null,lastCompletedAt:s.lastCompletedAt||null,suppliers:s.suppliers||{},schedule:modes[mode]};
-}
 const supplierSignature=s=>s?digest(JSON.stringify({url:s.url,searchUrl:s.searchUrl,origins:s.origins})):null;
+const validDate=value=>typeof value==='string'&&Number.isFinite(Date.parse(value))?new Date(value).toISOString():null;
+const latestDate=(a,b)=>[validDate(a),validDate(b)].filter(Boolean).sort().at(-1)||null;
+function successfulAt(value){return validDate(value?.lastSuccessAt)||(value?.status==='connected'?validDate(value.checkedAt):null);}
+export async function readWorkerStatus(db,now=new Date(),{configuredSuppliers}={}){
+ const s=await read(db),online=!!s.tokenHash&&!!s.lastSeenAt&&now.getTime()-Date.parse(s.lastSeenAt)<heartbeatAge;
+ // Give each supplier independent attempt/success times. Never expose the
+ // internal configuration fingerprint or confuse a failed query with success.
+ const suppliers=Object.fromEntries(ids.map(id=>{
+  const previous=s.suppliers?.[id],configured=configuredSuppliers===undefined||!!configuredSuppliers[id];
+  const sameConfig=configured&&(!previous?.signature||configuredSuppliers===undefined||previous.signature===supplierSignature(configuredSuppliers[id]));
+  const status=sameConfig&&['connected','error','authentication_required'].includes(previous?.status)?previous.status:configured?'not_checked':'not_configured';
+  return [id,{status,checkedAt:sameConfig?validDate(previous?.checkedAt):null,lastSuccessAt:sameConfig?successfulAt(previous):null}];
+ }));
+ const mode=modeOf(s);return {paired:!!s.tokenHash,online,mode,dashboardOpen:s.dashboardOpen===true,withinSchedule:workerSlot(now,mode,s.dashboardOpen===true)!==null,lastSeenAt:s.lastSeenAt||null,lastCompletedAt:s.lastCompletedAt||null,suppliers,schedule:modes[mode]};
+}
 export async function claimStockTasks(db,raw,{getSuppliers,now=new Date(),setup=false,dashboardOpen=false}){
  // Verify before acquiring the write lock; unauthenticated callers cannot
  // create a row, query the watch list, or cause a write.
@@ -99,7 +110,7 @@ export async function reportStockTasks(db,raw,body,{getSuppliers,allowRecipient,
  if(!lease||typeof body?.id!=='string'||body.id!==lease.id||!Number.isFinite(issued)||now.getTime()>expires+30000)throw fail(409,'Contrôle expiré. Attendez le prochain créneau.');
  if(!Array.isArray(body.results)||body.results.length>lease.items.length)throw fail(400,'Résultats invalides.');
  const items=new Map(lease.items.map(i=>[i.ean,i])),seen=new Set(),suppliers=await getSuppliers(db),output=[];
- const summary=Object.fromEntries(ids.filter(id=>lease.suppliers[id]).map(id=>[id,{status:'not_checked',checkedAt:null}]));
+ const summary=Object.fromEntries(ids.filter(id=>lease.suppliers[id]).map(id=>[id,{status:'not_checked',checkedAt:null,lastSuccessAt:null,signature:lease.suppliers[id]}]));
  // Validate the entire payload before writing any observations.
  for(const row of body.results){
   if(!row||!items.has(row.ean)||seen.has(row.ean)||!row.observations||typeof row.observations!=='object'||Array.isArray(row.observations))throw fail(400,'Référence ou résultat invalide.');
@@ -114,7 +125,7 @@ export async function reportStockTasks(db,raw,body,{getSuppliers,allowRecipient,
    const current=summary[id],status=verified?'connected':obs.status;
    // An error or expired session takes precedence over a successful check.
    const rank={not_checked:0,connected:1,error:2,authentication_required:3};
-   summary[id]={status:rank[status]>=rank[current.status]?status:current.status,checkedAt:current.checkedAt&&current.checkedAt>checkedAt?current.checkedAt:checkedAt};
+   summary[id]={...current,status:rank[status]>=rank[current.status]?status:current.status,checkedAt:latestDate(current.checkedAt,checkedAt),lastSuccessAt:verified?latestDate(current.lastSuccessAt,checkedAt):current.lastSuccessAt};
   }
   if(Object.keys(observations).length)output.push({ean:row.ean,expectedAddedAt:items.get(row.ean).addedAt,observations});
  }
@@ -124,7 +135,16 @@ export async function reportStockTasks(db,raw,body,{getSuppliers,allowRecipient,
  // Token rotation or a newer lease cannot be overwritten by this report.
  await transaction(db,async(c,current)=>{
   authorized(current,raw);
-  if(current.lease?.id===lease.id)await write(c,{...current,lastSeenAt:now.toISOString(),lastCompletedAt:now.toISOString(),suppliers:summary,lease:null});
+  if(current.lease?.id===lease.id){
+   const history={...current.suppliers};
+   for(const [id,check] of Object.entries(summary)){
+    // An empty/partial cycle is not an observation. Keep the prior timestamps.
+    if(!check.checkedAt)continue;
+    const previous=history[id],sameConfig=!previous?.signature||previous.signature===check.signature;
+    history[id]={...check,lastSuccessAt:latestDate(check.lastSuccessAt,sameConfig?successfulAt(previous):null)};
+   }
+   await write(c,{...current,lastSeenAt:now.toISOString(),lastCompletedAt:now.toISOString(),suppliers:history,lease:null});
+  }
  });
  return {ok:true,processed:output.length};
 }

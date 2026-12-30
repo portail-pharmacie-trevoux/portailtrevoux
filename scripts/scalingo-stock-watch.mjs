@@ -82,7 +82,7 @@ export function registerScalingoStockWatch(gate,db,config){
  router.post('/worker/tasks',json,async(req,res)=>res.json(await claimStockTasks(db,workerBearer(req),{getSuppliers,dashboardOpen:req.body?.dashboardOpen===true})));
  router.post('/worker/report',express.json({limit:'256kb'}),async(req,res)=>res.json(await reportStockTasks(db,workerBearer(req),req.body,{getSuppliers,allowRecipient:config.allowsPortalUser||((u)=>u.active===true&&u.email!=='admin-test@portailplus.invalid'&&['admin','employee'].includes(u.role))})));
  router.use(read);
- const monitoring=async()=>{const worker=await readWorkerStatus(db);const configured=Object.keys(await getSuppliers(db)).length;return {...worker,configured,monitoringActive:worker.online&&worker.withinSchedule&&configured>0};};
+ const monitoring=async()=>{const configuredSuppliers=await getSuppliers(db);const worker=await readWorkerStatus(db,new Date(),{configuredSuppliers});const configured=Object.keys(configuredSuppliers).length;return {...worker,configured,monitoringActive:worker.online&&worker.withinSchedule&&configured>0};};
  const list=async()=>{
   const {rows}=await db.query('SELECT key,value FROM settings WHERE left(key,$1)=$2 ORDER BY key',[prefix.length,prefix]);
   return rows.map(({key,value})=>{
@@ -92,7 +92,7 @@ export function registerScalingoStockWatch(gate,db,config){
   });
  };
  const readConfig=async()=>Object.fromEntries(await Promise.all(Object.keys(names).map(async id=>[id,publicVault(id,await readVault(db,config,id))])));
- router.get('/',async(req,res)=>{const m=await monitoring();res.json({items:await list(),intervalMinutes:watchIntervalMinutes,monitoringActive:m.monitoringActive,workerOnline:m.online,withinSchedule:m.withinSchedule,schedule:m.schedule,lastCompletedAt:m.lastCompletedAt,canEdit:canModify(req.stockUser,stockUniverse)});});
+ router.get('/',async(req,res)=>{const m=await monitoring();res.json({items:await list(),intervalMinutes:watchIntervalMinutes,monitoringActive:m.monitoringActive,workerOnline:m.online,withinSchedule:m.withinSchedule,schedule:m.schedule,lastCompletedAt:m.lastCompletedAt,supplierChecks:m.suppliers,canEdit:canModify(req.stockUser,stockUniverse)});});
  router.post('/items',edit,json,async(req,res)=>{
   const ean=typeof req.body?.ean==='string'?req.body.ean.trim():'',label=typeof req.body?.label==='string'?req.body.label.trim():'';
   if(!validEan(ean))throw fail(400,'Saisissez un code EAN/CIP à 13 chiffres avec une clé de contrôle valide.');

@@ -2,6 +2,15 @@ export async function renderStockWatch({container,api,isAdmin,isCurrent}){
  const css='/stock-watch.css?v=1';if(!document.querySelector('link[data-stock-watch]')){const link=document.createElement('link');link.rel='stylesheet';link.href=css;link.setAttribute('data-stock-watch','');document.head.append(link);}
  const el=(tag,text='',cls='')=>{const node=document.createElement(tag);node.textContent=text;if(cls)node.className=cls;return node;};
  const button=(text,action,cls='btn')=>{const b=el('button',text,cls);b.type='button';b.onclick=action;return b;};
+ const formatDate=value=>value&&Number.isFinite(Date.parse(value))?new Intl.DateTimeFormat('fr-FR',{timeZone:'Europe/Paris',dateStyle:'short',timeStyle:'short'}).format(new Date(value)):'—';
+ const lastConsultation=(target,check)=>{
+  const success=check?.lastSuccessAt;
+  target.append(el('small',success?'Dernière consultation réussie : '+formatDate(success):'Dernière consultation : jamais vérifiée','stock-watch-check-time'));
+  if(check?.status==='authentication_required'||check?.status==='error'){
+   const label=check.status==='authentication_required'?'Reconnexion nécessaire':'Vérification impossible';
+   target.append(el('small',label+(check.checkedAt?' · '+formatDate(check.checkedAt):''),'stock-watch-check-time stock-watch-check-error'));
+  }
+ };
  const status=el('p','','status-line');status.setAttribute('role','status');
  const controls=el('div','','stock-watch-controls');
  const tableWrap=el('div','','stock-watch-table');
@@ -39,7 +48,6 @@ export async function renderStockWatch({container,api,isAdmin,isCurrent}){
   const content=el('div','Chargement…');dialog.append(header,content);container.append(dialog);dialog.addEventListener('close',()=>dialog.remove(),{once:true});dialog.showModal();
   try{
    const data=await api('/api/stock-watch/admin');if(!isCurrent()||!dialog.isConnected)return;
-   const formatDate=value=>value?new Date(value).toLocaleString('fr-FR',{timeZone:'Europe/Paris'}):'—';
    const worker=data.worker||{},workerBox=el('section','','stock-watch-supplier');
    workerBox.append(el('h3','Poste de surveillance Chrome'),el('p',worker.schedule||'Du lundi au vendredi, 07 h 00 – 17 h 00 (heure de Paris)','field-note'),
     el('p',(worker.online?'Poste connecté':worker.paired?'Poste hors ligne':'Poste non associé')+' · Dernier passage : '+formatDate(worker.lastSeenAt)+' · Dernier contrôle : '+formatDate(worker.lastCompletedAt),'field-note'));
@@ -76,21 +84,22 @@ export async function renderStockWatch({container,api,isAdmin,isCurrent}){
     const password=el('input');password.type='password';password.autocomplete='new-password';password.maxLength=1000;password.required=false;password.placeholder=supplier.passwordConfigured?'Mot de passe enregistré (laisser vide pour conserver)':'Saisir le mot de passe';
     const field=(title,input)=>{const label=el('label',title);label.append(input);return label;};
     const connectionState={connected:'Dernier contrôle réussi',authentication_required:'Reconnexion nécessaire dans Chrome',error:'Vérification impossible',not_checked:'Pas encore vérifié'};
+    const checkInfo=el('div','','stock-watch-supplier-check');lastConsultation(checkInfo,worker.suppliers?.[id]);
     const configured=el('p',supplier.searchUrl?(connectionState[worker.suppliers?.[id]?.status]||'Adresse enregistrée — en attente du poste'):'Adresse de recherche à renseigner','field-note');
     const message=el('p','','status-line');message.setAttribute('role','status');
     const save=el('button','Enregistrer les accès','btn primary');save.type='submit';
     const clear=button('Effacer les accès',async()=>{
       if(!confirm('Supprimer les informations de connexion de ce grossiste ?'))return;
       clear.disabled=save.disabled=true;
-      try{await api('/api/stock-watch/admin/'+id,'DELETE');if(!dialog.isConnected)return;url.value=searchUrl.value=username.value=password.value='';username.required=password.required=false;username.placeholder='Saisir l’identifiant';password.placeholder='Saisir le mot de passe';configured.textContent='Adresse de recherche à renseigner';message.textContent='Accès supprimés.';}
+      try{await api('/api/stock-watch/admin/'+id,'DELETE');if(!dialog.isConnected)return;url.value=searchUrl.value=username.value=password.value='';username.required=password.required=false;username.placeholder='Saisir l’identifiant';password.placeholder='Saisir le mot de passe';configured.textContent='Adresse de recherche à renseigner';checkInfo.replaceChildren();lastConsultation(checkInfo,null);message.textContent='Accès supprimés.';}
       catch(error){if(dialog.isConnected)message.textContent=error.message;}finally{clear.disabled=save.disabled=false;}
     });
-    section.append(heading,configured,field('Adresse de l’espace professionnel',url),field('Adresse de recherche (remplacer le code par {ean})',searchUrl),field('Identifiant (facultatif, conservé dans le coffre)',username),field('Mot de passe (facultatif, conservé dans le coffre)',password),message,save,clear);
+    section.append(heading,configured,checkInfo,field('Adresse de l’espace professionnel',url),field('Adresse de recherche (remplacer le code par {ean})',searchUrl),field('Identifiant (facultatif, conservé dans le coffre)',username),field('Mot de passe (facultatif, conservé dans le coffre)',password),message,save,clear);
     section.onsubmit=async event=>{
      event.preventDefault();save.disabled=clear.disabled=true;message.textContent='';
      try{
       const updated=await api('/api/stock-watch/admin/'+id,'PUT',{url:url.value,searchUrl:searchUrl.value,username:username.value,password:password.value});
-      if(!dialog.isConnected)return;url.value=updated.url;searchUrl.value=updated.searchUrl||'';username.value=password.value='';username.required=password.required=false;username.placeholder='Identifiant enregistré (laisser vide pour conserver)';password.placeholder='Mot de passe enregistré (laisser vide pour conserver)';configured.textContent=updated.searchUrl?'Adresse enregistrée — en attente du prochain contrôle':'Adresse de recherche à renseigner';message.textContent='Accès enregistrés.';
+      if(!dialog.isConnected)return;url.value=updated.url;searchUrl.value=updated.searchUrl||'';username.value=password.value='';username.required=password.required=false;username.placeholder='Identifiant enregistré (laisser vide pour conserver)';password.placeholder='Mot de passe enregistré (laisser vide pour conserver)';configured.textContent=updated.searchUrl?'Adresse enregistrée — en attente du prochain contrôle':'Adresse de recherche à renseigner';if(!updated.searchUrl||updated.url!==supplier.url||updated.searchUrl!==supplier.searchUrl){checkInfo.replaceChildren();lastConsultation(checkInfo,null);}message.textContent='Accès enregistrés.';
      }catch(error){if(dialog.isConnected)message.textContent=error.message;}
      finally{save.disabled=clear.disabled=false;}
     };
@@ -108,14 +117,14 @@ export async function renderStockWatch({container,api,isAdmin,isCurrent}){
   summary.textContent=data.items.length+' produit'+(data.items.length!==1?'s':'')+' suivi'+(data.items.length!==1?'s':'')+' · '+(data.monitoringActive?'Poste connecté · contrôle toutes les '+data.intervalMinutes+' min':data.workerOnline?'Poste connecté · veille en attente / en pause':'Veille en attente du poste Chrome')+' · '+(data.schedule||'Lundi–vendredi, 7 h–17 h');
   const table=el('table');const headers=table.createTHead().insertRow();
   for(const title of ['Code EAN / CIP','Médicament','OCP','CERP Astera',...(data.canEdit?['Actions']:[])]){
-   const th=el('th',title);th.scope='col';headers.append(th);
+   const th=el('th',title);th.scope='col';const id=title==='OCP'?'ocp':title==='CERP Astera'?'cerp':null;if(id)lastConsultation(th,data.supplierChecks?.[id]);headers.append(th);
   }
   const body=table.createTBody();
   for(const item of data.items){
    const row=body.insertRow();row.insertCell().textContent=item.ean;row.insertCell().textContent=item.label||'—';
    for(const key of ['ocp','cerp']){
     const td=row.insertCell(),result=item[key];const states={available:'Disponible',unavailable:'Indisponible',error:'Vérification impossible',not_checked:'Non vérifié'};td.append(el('span',states[result?.status]||states.not_checked,'stock-watch-status '+(result?.status||'not_checked')));
-    if(result?.checkedAt)td.append(el('small',new Date(result.checkedAt).toLocaleString('fr-FR',{timeZone:'Europe/Paris'})));
+    if(result?.checkedAt)td.append(el('small',formatDate(result.checkedAt),'stock-watch-check-time'));
    }
    if(data.canEdit){
     const remove=button('Supprimer',()=>{if(confirm('Retirer '+(item.label||item.ean)+' de la liste de suivi ?'))void run(async()=>{await api('/api/stock-watch/items/'+encodeURIComponent(item.ean),'DELETE');await load();status.textContent='Produit retiré du suivi.';});},'btn small');

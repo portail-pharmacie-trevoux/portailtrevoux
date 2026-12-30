@@ -52,6 +52,8 @@ test('Scalingo extension uses existing production gate, preserves permissions, e
  assert.equal((await call('a','/items','POST',{ean:'1234567890128'})).status,409);
  const readonly=await (await call('c')).json();assert.equal(readonly.canEdit,false);assert.equal(readonly.items.length,1);assert.equal(readonly.items[0].ocp.status,'not_checked');
  assert(!Object.hasOwn(readonly,'suppliers'));
+ assert.deepEqual(readonly.supplierChecks.ocp,{status:'not_configured',checkedAt:null,lastSuccessAt:null});
+ assert.deepEqual(readonly.supplierChecks.cerp,{status:'not_configured',checkedAt:null,lastSuccessAt:null});
  assert.equal((await call('b','/admin')).status,403);
  assert.equal((await call('c','/items/1234567890128','DELETE')).status,403);
  assert.equal((await call('a','/items/1234567890128','DELETE')).status,200);
@@ -76,6 +78,8 @@ test('Scalingo extension uses existing production gate, preserves permissions, e
  // Configure the read-only search route; the paired workstation never receives the vault credentials.
  const configured=await call('a','/admin/ocp','PUT',{...fake,searchUrl:'https://supplier.example.invalid/ocp-pharmacien/resultat-recherche/Produits/0/{ean}'});
  assert.equal(configured.status,200);
+ const configuredView=await (await call('c')).json();assert.deepEqual(configuredView.supplierChecks.ocp,{status:'not_checked',checkedAt:null,lastSuccessAt:null});
+ assert(!JSON.stringify(configuredView).includes(fake.url));assert(!JSON.stringify(configuredView).includes(fake.username));
  assert.equal((await call('b','/admin/worker','POST')).status,403);
  assert.equal((await call('a','/admin/worker','POST',{},'bad')).status,403);
  const paired=await (await call('a','/admin/worker','POST')).json();

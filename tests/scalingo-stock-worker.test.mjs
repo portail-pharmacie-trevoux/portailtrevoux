@@ -94,3 +94,31 @@ test('CERP parser clicks only exact availability button, never order button',()=
  assert.equal(inspectStock('cerp',ean,false).kind,'unavailable');assert.equal(clicked,1);
  delete globalThis.document;
 });
+test('last successful consultation is independent for each supplier and survives an error or empty cycle',async()=>{
+ const {db,getSuppliers:base}=fixture(),{pairingKey}=await pairStockWorker(db);
+ const getSuppliers=async()=>({...await base(),cerp:{url:'https://second.example.invalid/home',searchUrl:'https://second.example.invalid/ART415?rech={ean}',origins:['https://second.example.invalid']}});
+ const configured=await getSuppliers();
+ const cycle=async(start,finish,observations)=>{
+  const {task}=await claimStockTasks(db,pairingKey,{getSuppliers,now:date(start)});
+  await reportStockTasks(db,pairingKey,{id:task.id,results:observations?[{ean,observations}]:[]},{getSuppliers,now:date(finish),allowRecipient:()=>true,record:async()=>{}});
+  return (await readWorkerStatus(db,date(finish),{configuredSuppliers:configured})).suppliers;
+ };
+ let s=await cycle('2027-01-04T06:00:00Z','2027-01-04T06:01:00Z',{
+  ocp:{ean,status:'unavailable',checkedAt:'2027-01-04T06:00:17.000Z'},
+  cerp:{ean,status:'available',checkedAt:'2027-01-04T06:00:35.000Z'}
+ });
+ assert.deepEqual(s.ocp,{status:'connected',checkedAt:'2027-01-04T06:00:17.000Z',lastSuccessAt:'2027-01-04T06:00:17.000Z'});
+ assert.equal(s.cerp.lastSuccessAt,'2027-01-04T06:00:35.000Z');
+ s=await cycle('2027-01-04T06:10:00Z','2027-01-04T06:11:00Z',{
+  ocp:{ean,status:'authentication_required',checkedAt:'2027-01-04T06:10:12.000Z'},
+  cerp:{ean,status:'unavailable',checkedAt:'2027-01-04T06:10:32.000Z'}
+ });
+ assert.equal(s.ocp.status,'authentication_required');assert.equal(s.ocp.checkedAt,'2027-01-04T06:10:12.000Z');assert.equal(s.ocp.lastSuccessAt,'2027-01-04T06:00:17.000Z');
+ assert.equal(s.cerp.lastSuccessAt,'2027-01-04T06:10:32.000Z');
+ const saved=s;
+ s=await cycle('2027-01-04T06:20:00Z','2027-01-04T06:21:00Z',null);
+ assert.deepEqual(s,saved);
+ const changed=await readWorkerStatus(db,date('2027-01-04T06:21:00Z'),{configuredSuppliers:{...configured,ocp:{...configured.ocp,url:'https://third.example.invalid/home'}}});
+ assert.equal(changed.suppliers.ocp.lastSuccessAt,null);assert.equal(changed.suppliers.ocp.status,'not_checked');
+ assert.equal(changed.suppliers.cerp.lastSuccessAt,saved.cerp.lastSuccessAt);
+});
