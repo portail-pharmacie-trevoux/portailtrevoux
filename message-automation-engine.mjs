@@ -4,8 +4,8 @@ import {isOrderService} from './order-service.mjs';
 import {merchandisingFreeDigest} from './merchandising-free-reminders.mjs';
 import {isTrainingProfession,trainingOverview} from './quality-training.mjs';
 const serviceAliases={rh:['rh','ressourceshumaines','emploisdutempsrh'],temperature:['chainedufroid'],tierspayant:['tierspayant','tierpayant'],'merch-validation':['merch','merchandising']};
-export async function automationPayloads(db,job,date,secret,now=new Date()){
- const people=(await db.query('SELECT id,name,job FROM users WHERE active=TRUE ORDER BY id FOR SHARE')).rows;
+export async function automationPayloads(db,job,date,secret,now=new Date(),{allowRecipient,usePromotionAssignments=false}={}){
+ const people=(await db.query(allowRecipient?'SELECT id,name,job,email,role,active,directory_key,first_name,last_name FROM users WHERE active=TRUE ORDER BY id FOR SHARE':'SELECT id,name,job FROM users WHERE active=TRUE ORDER BY id FOR SHARE')).rows.filter(p=>!allowRecipient||allowRecipient(p));
  const services=(await db.query('SELECT id,service,collaborator_id FROM quality_services ORDER BY id')).rows;
  const c=job.config,a=c.audience;let ids;
  if(a.mode==='users')ids=new Set(a.userIds);
@@ -26,7 +26,14 @@ export async function automationPayloads(db,job,date,secret,now=new Date()){
   return targets.flatMap(person=>{const own=challenges.filter(c=>c.participants.some(p=>Number(p.id)===person.id)).map(({participants,...c})=>c);return own.length?[payload([person.id],{}, {challengeDigest:own})]:[];});
  }
  if(job.kind==='merch-free'){
-  const [year,month]=date.split('-').map(Number),targetMonth=new Date(Date.UTC(year,month,1)).toISOString().slice(0,7),zones=(await db.query('SELECT id,name,months FROM merchandising_zones ORDER BY id')).rows,digest=merchandisingFreeDigest(zones,targetMonth);
+  const [year,month]=date.split('-').map(Number),targetMonth=new Date(Date.UTC(year,month,1)).toISOString().slice(0,7),zones=(await db.query('SELECT id,name,months FROM merchandising_zones ORDER BY id')).rows;
+  if(usePromotionAssignments&&targetMonth>='2026-11'){
+   const occupied=(await db.query('SELECT zone_id FROM merchandising_promotions WHERE month=$1 AND zone_id IS NOT NULL',[targetMonth])).rows;
+   const ids=new Set(occupied.map(p=>Number(p.zone_id)));
+   // Modern promotions are authoritative for months from November 2026.
+   for(let id=1;id<=30;id++){let zone=zones.find(z=>z.id===id);if(!zone){zone={id,months:{}};zones.push(zone);}zone.months={...zone.months,[targetMonth]:ids.has(id)?'occupied':''};}
+  }
+  const digest=merchandisingFreeDigest(zones,targetMonth);
   if(!digest.free.length)return [];
   return [payload(targets.map(p=>p.id),{emplacements:digest.groups.map(g=>'• '+g.title+' : '+g.names.join(', ')).join('\n')},{merchandisingMonth:targetMonth})];
  }
@@ -36,19 +43,19 @@ export async function automationPayloads(db,job,date,secret,now=new Date()){
  }
  return [payload(targets.map(p=>p.id))];
 }
-export async function runMessageAutomations(db,secret,now=new Date()){
- const jobs=(await db.query('SELECT id FROM message_automations WHERE enabled=TRUE AND deleted_at IS NULL ORDER BY id')).rows;
+export async function runMessageAutomations(db,secret,now=new Date(),{excludeOrders=false,notBefore,allowRecipient,usePromotionAssignments=false}={}){
+ const jobs=(await db.query('SELECT id FROM message_automations WHERE enabled=TRUE AND deleted_at IS NULL'+(excludeOrders?" AND kind<>'orders'":'')+' ORDER BY id')).rows;
  for(const candidate of jobs){
   const client=await db.connect();let occurrence=null;
   try{
    await client.query('BEGIN');
    const job=(await client.query('SELECT * FROM message_automations WHERE id=$1 FOR UPDATE',[candidate.id])).rows[0];
-   if(!job||!job.enabled||job.deleted_at){await client.query('COMMIT');continue;}
+   if(!job||!job.enabled||job.deleted_at||(excludeOrders&&job.kind==='orders')){await client.query('COMMIT');continue;}
    occurrence=automationOccurrence(job.config,now);
-   if(!occurrence||occurrence.wall<parisWall(new Date(job.activation_at))){await client.query('COMMIT');continue;}
+   if(!occurrence||occurrence.wall<parisWall(new Date(job.activation_at))||(notBefore&&occurrence.wall<parisWall(new Date(notBefore)))){await client.query('COMMIT');continue;}
    const previous=(await client.query('SELECT status FROM message_automation_runs WHERE automation_id=$1 AND occurrence=$2::date',[job.id,occurrence.date])).rows[0];
    if(previous&&previous.status!=='failed'){await client.query('COMMIT');continue;}
-   const payloads=await automationPayloads(client,job,occurrence.date,secret,now);let deliveries=0,messages=0;
+   const payloads=await automationPayloads(client,job,occurrence.date,secret,now,{allowRecipient,usePromotionAssignments});let deliveries=0,messages=0;
    for(const p of payloads){
     if(!p.recipients.length)continue;
     if(!p.text.trim()||p.text.length>10000)throw Error('Invalid generated message');

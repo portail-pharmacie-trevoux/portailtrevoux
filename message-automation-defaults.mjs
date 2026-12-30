@@ -14,7 +14,7 @@ export function automationDefaults(settings={}){
  ['orders','Bilan des commandes programmées','weekly',settings.order_reminder_start||'2026-10-20','Commandes programmées : point du {date} pour les 7 jours à venir. {nombre_lignes} ligne(s) à vérifier. Consultez le détail ci-dessous puis le tableau sécurisé. Les lignes suspendues sont exclues.']
  ].map(([kind,name,frequency,startDate,text])=>({id:'builtin-'+kind,kind,name,config:{...common,frequency,startDate,text,monthEnd:kind==='training',priority:['temperature','tierspayant','merch-validation','annual','orders'].includes(kind)?'important':'normal',canArchive:!['temperature','tierspayant','merch-validation'].includes(kind)}}));
 }
-export async function ensureMessageAutomations(db){
+export async function ensureMessageAutomations(db,{excludeKinds=[]}={}){
  const settings=Object.fromEntries((await db.query("SELECT key,value FROM settings WHERE key LIKE '%reminder_start'")).rows.map(r=>[r.key,r.value]));
- for(const job of automationDefaults(settings))await db.query('INSERT INTO message_automations(id,kind,name,config) VALUES($1,$2,$3,$4::jsonb) ON CONFLICT(id) DO NOTHING',[job.id,job.kind,job.name,JSON.stringify(job.config)]);
+ for(const job of automationDefaults(settings).filter(job=>!excludeKinds.includes(job.kind)))await db.query('INSERT INTO message_automations(id,kind,name,config) VALUES($1,$2,$3,$4::jsonb) ON CONFLICT(id) DO NOTHING',[job.id,job.kind,job.name,JSON.stringify(job.config)]);
 }

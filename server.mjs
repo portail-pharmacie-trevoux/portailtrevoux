@@ -60,6 +60,7 @@ export function createApp(db,config) {
   const sessionFeatures=config.employeeAccountsReadOnly===true?{features:{employeeAccountsReadOnly:true,...(config.scalingoEmployeeLifecycle===true?{scalingoEmployeeLifecycle:true}:{}),...(config.scalingoAccountCreation===true?{scalingoAccountCreation:true}:{})}}:{};
   if(config.menuOnly===true)(sessionFeatures.features??={}).menuOnly=true;
   if(config.chuckAssistant===true)(sessionFeatures.features??={}).chuckAssistant=true;
+  if(config.scalingoAutomationRuntime===true)(sessionFeatures.features??={}).automaticNewsArchive=true;
   if(config.scalingoAccountManagement===true)Object.assign(sessionFeatures.features??={}, {scalingoAccountManagement:true,invitationPreview:true,invitationSendingEnabled:config.invitationSendingEnabled===true});
   const app=express(), secret=config.secret, origin=new URL(config.origin).origin;
   const allowedOrigins=new Set([origin,...(config.allowedOrigins||[])]);
@@ -116,9 +117,9 @@ export function createApp(db,config) {
   app.use('/api/order-planning',auth,ready,viewUniverse("Outils d'aide aux commandes"),orderMFA.guard);
   registerOrderPlanning({app,db,auth,ready,csrf,viewUniverse,editUniverse,fail,secret});
   if(config.menuOnly===true)registerEconomicIndicators({app,db,auth,ready,admin,csrf,fail,editUniverse,uploadParser:express.json({limit:'28mb'})});
-  registerNews({app,db,auth,ready,csrf,viewUniverse,fail,freshDirectory:config.menuOnly===true,purgeOnRead:config.purgeNewsOnRead!==false,automationFields:config.messageAutomationAdminEnabled===true,uploadParser:express.json({limit:'15mb'})});
-   // Administrative CRUD only; scheduling and message delivery remain disabled.
-   if(config.messageAutomationAdminEnabled===true)registerMessageAutomationAdmin({app,db,auth,ready,admin,csrf,fail});
+  registerNews({app,db,auth,ready,csrf,viewUniverse,fail,freshDirectory:config.menuOnly===true,purgeOnRead:config.purgeNewsOnRead!==false,autoArchive:config.scalingoAutomationRuntime===true,automationFields:config.messageAutomationAdminEnabled===true,uploadParser:express.json({limit:'15mb'})});
+   // Scalingo has a single automation catalog and a persisted global control.
+   if(config.messageAutomationAdminEnabled===true)registerMessageAutomationAdmin({app,db,auth,ready,admin,csrf,fail,scalingoRuntime:config.scalingoAutomationRuntime===true,allowRecipient:config.scalingoAutomationRuntime?config.allowsPortalUser:undefined});
   const youtrust=config.youtrustClient||createYoutrust({getSetting,setSetting,deleteSetting:key=>db.query('DELETE FROM settings WHERE key=$1',[key]),secret,origin,fail,config,fetchImpl:config.youtrustFetch});
   registerHRDocuments({app,db,auth,ready,admin,csrf,viewUniverse,fail,secret,publish,uploadParser:express.json({limit:'15mb'}),youtrust});
   const allowedPublications=user=>universes.filter(name=>!['Collaborateurs','Actualités'].includes(name)&&canAccess(user,name));
@@ -127,7 +128,7 @@ export function createApp(db,config) {
     const {rows}=await db.query(`SELECT p.universe,COUNT(*) FILTER(WHERE p.id>COALESCE(r.last_id,0))::int AS unread,
       MAX(p.id)::text AS latest FROM publications p LEFT JOIN publication_reads r ON r.user_id=$1 AND r.universe=p.universe
       WHERE p.universe=ANY($2::text[]) AND COALESCE(p.source_key,'') NOT LIKE 'joke:%' GROUP BY p.universe`,[req.auth.id,allowed]);
-    if(canAccess(req.auth,'Actualités'))rows.push({universe:'Actualités',unread:await unreadNews(db,req.auth.id)});
+    if(canAccess(req.auth,'Actualités'))rows.push({universe:'Actualités',unread:await unreadNews(db,req.auth.id,{autoArchive:config.scalingoAutomationRuntime===true})});
     res.json(rows);
   });
   app.get('/api/publications/:name',auth,ready,async(req,res)=>{

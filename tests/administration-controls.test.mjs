@@ -7,7 +7,7 @@ const read=path=>readFileSync(new URL('../'+path,import.meta.url),'utf8');
 
 test('Scalingo publishes the administration stylesheets and current script revision',()=>{
   const html=scalingoHomepage({bento:true});
-  assert.ok(html.includes('/app.js?v=20261230-permissions'));
+  assert.ok(html.includes('/app.js?v=20261230-jobs'));
   for(const path of ['/styles.css','/bento-menu.css']){
     assert.ok(html.includes(path+'?v=20261229-admin-unification-v2'),path);
   }

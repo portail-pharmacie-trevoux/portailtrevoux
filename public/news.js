@@ -8,11 +8,11 @@ const node=(tag,text='',cls='')=>{const e=document.createElement(tag);e.textCont
 const button=(text,action,cls='btn small')=>{const e=node('button',text,cls);e.type='button';e.onclick=action;return e;};
 const attachmentLink=message=>{const link=node('a','📎 '+message.attachment_name,'btn small news-attachment');link.href='/api/news/'+message.id+'/attachment';link.download=message.attachment_name;return link;};
 const date=value=>new Date(value).toLocaleString('fr-FR',{timeZone:'Europe/Paris',dateStyle:'medium',timeStyle:'short'});
-export async function renderNews({container,api,replyReminder=false,isAdmin=false,isCurrent=()=>true,onChanged=()=>{},onOpenPlanning=()=>{},onOpenOrders=()=>{},onOpenMerchandising=()=>{}}){
+export async function renderNews({container,api,replyReminder=false,autoArchive=false,isAdmin=false,isCurrent=()=>true,onChanged=()=>{},onOpenPlanning=()=>{},onOpenOrders=()=>{},onOpenMerchandising=()=>{}}){
   const [recipients,initialMessages,initialSent]=await Promise.all([api('/api/news/recipients'),api('/api/news'),api('/api/news/sent')]);
   if(!isCurrent())return;
   const expandedThreads=new Set(),openConversations=new Set(),threadCache=new Map();let sentMessages=initialSent,replyTo=null;let messages=initialMessages,filter='unseen',request=0,sending=false;
-  const note=node('p','Les messages non archivés disparaissent automatiquement au bout de 15 jours. Cochez « Archiver » pour conserver un message dans votre espace.','news-retention');
+  const note=node('p',autoArchive?'Les messages sont archivés automatiquement à leur expiration (15 jours maximum). Retrouvez-les dans « Messages archivés ».':'Les messages non archivés disparaissent automatiquement au bout de 15 jours. Cochez « Archiver » pour conserver un message dans votre espace.','news-retention');
   const layout=node('div','','news-layout'),compose=node('dialog','','news-compose people-administration-dialog news-compose-dialog'),inbox=node('section','','news-inbox');
   const form=node('form'),composeTitle=node('h2','Nouveau message'),replyContext=node('p','','field-note');replyContext.hidden=true;const composeHeader=node('header');
   composeTitle.id='news-compose-title';
@@ -117,11 +117,11 @@ export async function renderNews({container,api,replyReminder=false,isAdmin=fals
       if(message.attachment_name)card.append(attachmentLink(message));
       const actions=node('div','','news-message-actions');
       const reply=button('Répondre',()=>{if(sending)return;replyTo=message.id;messageTitle.value=replyReminder?ordinaryReplyTitle(message.title):message.title||'';requireReply.checked=false;requireReply.onchange();submit.textContent='Envoyer la réponse';cancelReply.hidden=false;selectAll.disabled=clear.disabled=true;selected.clear();boxes.forEach(({person,input})=>{input.disabled=true;input.checked=person.id===message.sender_id;if(input.checked)selected.add(person.id);});search.value='';boxes.forEach(({label})=>label.hidden=false);updateSelection();composeTitle.textContent='Répondre à '+message.sender;replyContext.hidden=false;replyContext.textContent='En réponse au message du '+date(message.created_at)+' : '+message.text;feedback.textContent='Le destinataire de votre réponse est '+message.sender+'.';if(!compose.open)compose.showModal();text.focus();});reply.disabled=!recipients.some(p=>p.id===message.sender_id);if(reply.disabled)reply.title='Cet expéditeur ne fait plus partie des collaborateurs actifs.';      const controls=[];
-      for(const [key,labelText] of (message.can_archive===false?[['seen','Lu']]:[['seen','Lu'],['archived','Archiver']])){
+      for(const [key,labelText] of ((message.can_archive===false||(autoArchive&&message.archived&&new Date(message.expires_at).getTime()<=Date.now()))?[['seen','Lu']]:[['seen','Lu'],['archived','Archiver']])){
         const label=node('label'),input=node('input');input.type='checkbox';input.checked=message[key];input.setAttribute('aria-label',labelText+' : message de '+message.sender+' du '+date(message.created_at));controls.push(input);
         input.onchange=async()=>{
           const desired=input.checked;
-          if(key==='archived'&&!desired&&new Date(message.expires_at).getTime()<=Date.now()&&!confirm('Ce message a atteint sa date d’expiration. Le désarchiver le supprimera de votre espace. Continuer ?')){input.checked=true;return;}
+          if(!autoArchive&&key==='archived'&&!desired&&new Date(message.expires_at).getTime()<=Date.now()&&!confirm('Ce message a atteint sa date d’expiration. Le désarchiver le supprimera de votre espace. Continuer ?')){input.checked=true;return;}
           controls.forEach(c=>c.disabled=true);inboxError.textContent='';
           try{await api('/api/news/'+message.id,'PATCH',{[key]:desired});if(!isCurrent())return;await reload();onChanged();}
           catch(e){if(isCurrent()){input.checked=message[key];inboxError.textContent=e.message;}}
@@ -138,7 +138,7 @@ export async function renderNews({container,api,replyReminder=false,isAdmin=fals
       },'btn small danger');
       actions.append(remove);
       if(message.merchandising_month)card.append(button('Consulter le planning merchandising',()=>onOpenMerchandising(message.merchandising_month),'btn primary small'));
-      if(message.planning_week)card.append(button('Consulter le planning',()=>onOpenPlanning(message.planning_week?String(message.planning_week).slice(0,10):null),'btn primary small'));if(message.can_archive===false)card.append(node('p','Message automatique · Non archivable','field-note'));if(reminderTaskPreset(message)){const reminder=button('📅 Créer un événement personnel avec rappel',()=>openNewsReminderTask({message,api,onChanged,onCreated:()=>{reminder.textContent='✓ Événement ajouté à mon agenda';reminder.disabled=true;}}),'btn primary small');card.append(reminder);}card.append(actions,node('p',message.archived?'Archivé · Conservé dans votre espace':'Disparaîtra le '+date(message.expires_at),'field-note'));return card;
+      if(message.planning_week)card.append(button('Consulter le planning',()=>onOpenPlanning(message.planning_week?String(message.planning_week).slice(0,10):null),'btn primary small'));if(message.can_archive===false&&!message.archived)card.append(node('p','Message automatique · Archivage manuel indisponible','field-note'));if(reminderTaskPreset(message)){const reminder=button('📅 Créer un événement personnel avec rappel',()=>openNewsReminderTask({message,api,onChanged,onCreated:()=>{reminder.textContent='✓ Événement ajouté à mon agenda';reminder.disabled=true;}}),'btn primary small');card.append(reminder);}card.append(actions,node('p',message.archived?'Archivé · Conservé dans votre espace':(autoArchive?'Archivage prévu le ':'Disparaîtra le ')+date(message.expires_at),'field-note'));return card;
   }
   function outgoingCard(message){const card=node('article','','news-message news-message-outgoing news-origin-'+messageKind(message));card.append(originBadge(message,true),node('strong','Vous · '+date(message.created_at)));if(message.title)card.append(node('h4',message.title,'news-message-title'));card.append(node('p',message.text,'news-message-text'));if(message.attachment_name)card.append(attachmentLink(message));if(message.recipients){const seen=message.recipients.filter(p=>p.seen).length;card.append(node('p',seen+' / '+message.recipients.length+' destinataires ont coché « Vu »','field-note'));const people=node('ul');message.recipients.forEach(p=>people.append(node('li',p.name+' · '+(p.seen?'Vu'+(p.seenAt?' le '+date(p.seenAt):''):'Non vu'))));card.append(people);}card.append(button('Imprimer',()=>printNewsMessage(card,{sent:true,hasAttachment:!!message.attachment_name})));return card;}
   function threadCard(group,outgoing){
@@ -184,7 +184,7 @@ export async function renderNews({container,api,replyReminder=false,isAdmin=fals
       loading=true;
       area.textContent='Chargement des programmations…';
       try{
-        const {renderNewsAutomations}=await import('/news-automations.js?v=20261222-scalingo');
+        const {renderNewsAutomations}=await import('/news-automations.js?v=20261230-jobs');
         await renderNewsAutomations({container:area,api,isCurrent:()=>isCurrent()&&area.isConnected});
       }catch(error){if(isCurrent())area.textContent=error.message;}
       finally{loading=false;}

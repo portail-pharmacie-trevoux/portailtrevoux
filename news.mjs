@@ -29,12 +29,17 @@ export async function purgeNews(db){
   await db.query(`DELETE FROM team_messages m WHERE ${newsDeadline()}<=now()
     AND NOT EXISTS(SELECT 1 FROM team_message_recipients r WHERE r.message_id=m.id)`);
 }
-export async function unreadNews(db,userId){
+// Scalingo keeps the expired messages and per-recipient read history.
+export async function archiveExpiredNews(db){
+  return db.query(`UPDATE team_message_recipients r SET archived=TRUE FROM team_messages m
+    WHERE r.message_id=m.id AND NOT r.archived AND ${newsDeadline()}<=now()`);
+}
+export async function unreadNews(db,userId,{autoArchive=false}={}){
   return (await db.query(`SELECT COUNT(*)::int AS unread FROM team_message_recipients r
     JOIN team_messages m ON m.id=r.message_id WHERE r.user_id=$1 AND NOT r.seen
-    AND (r.archived OR ${newsDeadline()}>now())`,[userId])).rows[0]?.unread||0;
+    AND (r.archived OR ${newsDeadline()}>now()) ${autoArchive?'AND NOT r.archived':''}`,[userId])).rows[0]?.unread||0;
 }
-export function registerNews({app,db,auth,ready,csrf,viewUniverse,fail,uploadParser,purgeOnRead=true,automationFields=false,freshDirectory=false}){
+export function registerNews({app,db,auth,ready,csrf,viewUniverse,fail,uploadParser,purgeOnRead=true,automationFields=false,freshDirectory=false,autoArchive=false}){
   const access=viewUniverse('Actualités');
   app.get('/api/news/recipients',auth,ready,access,async(req,res)=>{
     res.json((await db.query(`SELECT id,name FROM users WHERE active=TRUE${freshDirectory?` AND (${freshDirectoryCondition})`:''} ORDER BY last_name,first_name,id`,freshDirectory?[req.auth.id]:[])).rows);
@@ -108,6 +113,7 @@ export function registerNews({app,db,auth,ready,csrf,viewUniverse,fail,uploadPar
       FROM team_messages m WHERE r.message_id=m.id AND r.message_id=$1 AND r.user_id=$2
       AND (r.archived OR ${newsDeadline()}>now())
       AND (m.can_archive OR $4::boolean IS NOT TRUE)
+      ${autoArchive?`AND ($4::boolean IS NOT FALSE OR ${newsDeadline()}>now())`:''}
       RETURNING r.seen,r.archived,m.created_at`,[id,req.auth.id,body.seen??null,body.archived??null]);
     if(!rows[0])throw fail(404,body.archived===true?'Ce message ne peut pas être archivé ou n’est plus disponible.':'Ce message est indisponible ou a expiré.');
     if(purgeOnRead)await purgeNews(db);

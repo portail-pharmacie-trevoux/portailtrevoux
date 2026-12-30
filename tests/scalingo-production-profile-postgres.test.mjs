@@ -202,7 +202,7 @@ test('Production profile / isolated PostgreSQL: real handlers, synthetic data on
   const body={name:'Synthetic once worker test',enabled:true,config:{frequency:'once',startDate:'2030-01-01',time:'10:00',monthEnd:false,text:'Synthetic once {date}',priority:'normal',canArchive:true,audience:{mode:'users',userIds:[7],serviceIds:[]}}};
   const job=await ok('/api/news/automations','POST',body,59,201);let paused=false,sends=0;
   const worker=createProductionJobController({db,secret:env.APP_SECRET,origin:env.APP_URL,enabled:true,approvalReference:'synthetic-fixture-only',isPaused:async()=>paused,mailer:{status:async()=>({connected:false}),sendText:async()=>{sends++;}}});
-  await worker.tick(new Date('2030-01-01T09:01:00Z'));await worker.tick(new Date('2030-01-01T09:01:00Z'));
+  await worker.tick(new Date('2030-01-01T08:59:00Z'));await worker.tick(new Date('2030-01-01T09:01:00Z'));await worker.tick(new Date('2030-01-01T09:01:00Z'));
   assert.equal((await db.query('SELECT count(*)::int AS n FROM message_automation_runs WHERE automation_id=$1',[job.id])).rows[0].n,1);
   const messages=(await db.query("SELECT id FROM team_messages WHERE automation_text='Synthetic once 01/01/2030'")).rows;assert.equal(messages.length,1);assert.deepEqual((await db.query('SELECT user_id FROM team_message_recipients WHERE message_id=$1',[messages[0].id])).rows,[{user_id:7}]);
   paused=true;await assert.rejects(worker.tick(new Date('2030-01-01T09:02:00Z')),/PAUSED/);assert.equal(paused,true);assert.equal(sends,0);assert.equal(external,0);

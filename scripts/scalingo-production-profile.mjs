@@ -1,4 +1,4 @@
-// Opt-in production preparation. No initialize(), DDL, import, purge, timer or account creation.
+// Production application: no legacy startup seed/import, DDL or destructive purge.
 import express from 'express';
 import {sarahDirectoryIdentity} from '../collaborateurs.mjs';
 import {readFile} from 'node:fs/promises';
@@ -23,7 +23,6 @@ export function productionConfig(env,adapters={}){
  const origin=env.APP_URL;if(!scalingoAllowedOrigins.includes(origin)||origin==='https://portailplus-officine.fr')throw refusal('APPROVED_CANONICAL_ORIGIN_REQUIRED');
  if(!env.APP_SECRET||env.APP_SECRET.length<32)throw refusal('SCALINGO_APP_SECRET_REQUIRED');
  if(env.SCALINGO_ENABLE_BUSINESS_STARTUP==='true')throw refusal('BUSINESS_STARTUP_SEED_FORBIDDEN');
- if(env.SCALINGO_ENABLE_SCHEDULED_JOBS==='true')throw refusal('PRODUCTION_SCHEDULER_NOT_RELEASED');
  const initialAccessEmail=env.SCALINGO_INITIAL_ACCESS_EMAIL;
  // The historical flag is accepted for compatibility; it no longer limits API access.
  const menuOnly=!!initialAccessEmail||env.SCALINGO_MENU_ONLY==='true';
@@ -42,7 +41,7 @@ export function productionConfig(env,adapters={}){
  const youtubeFetch=permit(capabilities.youtube,(u,method)=>oauthDomain(u)||u.hostname==='www.googleapis.com'&&u.pathname.startsWith('/youtube/v3/'));
  const analysisFetch=permit(capabilities.analysis||capabilities.productWeb,u=>u.hostname==='api.openai.com');
  const youtrustFetch=permit(capabilities.signatures,u=>['api.yousign.app','api-sandbox.yousign.app'].includes(u.hostname));
- const config={chuckAssistant:true,origin,allowedOrigins:scalingoAllowedOrigins,secret:env.APP_SECRET,homepageHTML:scalingoHomepage({bento:true}),bentoAgenda:true,scalingoChallengeDeletion:true,procedureAdminManagement:true,employeeAccountsReadOnly:true,scalingoEmployeeLifecycle:true,scalingoAccountCreation:true,scalingoAccountManagement:true,employeeImportConsentRequired:true,invitationSendingEnabled:capabilities.mailDelivery,messageAutomationAdminEnabled:true,trainingAttestationsEnabled:true,temperatureAssessmentCompatibility:true,purgeNewsOnRead:false,calendarReadThrough:false,enforceOAuthCanonicalOrigin:true,mailEmail:env.MAIL_SENDER_EMAIL||'',googleId:env.GOOGLE_CLIENT_ID||'',googleSecret:env.GOOGLE_CLIENT_SECRET||'',googleEmail:env.GOOGLE_ACCOUNT_EMAIL||'',openaiKey:capabilities.analysis?env.OPENAI_API_KEY:'',youtrustKey:capabilities.signatures?env.YOUTRUST_API_KEY:'',youtrustEnvironment:env.YOUTRUST_ENVIRONMENT,mailFetch,calendarFetch,oauthFetch,youtubeFetch,employeeScanFetch:analysisFetch,employeeImportFetch:analysisFetch,youtrustFetch,feastCalendar:async()=>({day:new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Paris',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date()),feasts:[],names:[],available:false}),capabilities};
+ const config={chuckAssistant:true,origin,allowedOrigins:scalingoAllowedOrigins,secret:env.APP_SECRET,homepageHTML:scalingoHomepage({bento:true}),bentoAgenda:true,scalingoChallengeDeletion:true,procedureAdminManagement:true,employeeAccountsReadOnly:true,scalingoEmployeeLifecycle:true,scalingoAccountCreation:true,scalingoAccountManagement:true,employeeImportConsentRequired:true,invitationSendingEnabled:capabilities.mailDelivery,messageAutomationAdminEnabled:true,scalingoAutomationRuntime:true,trainingAttestationsEnabled:true,temperatureAssessmentCompatibility:true,purgeNewsOnRead:false,calendarReadThrough:false,enforceOAuthCanonicalOrigin:true,mailEmail:env.MAIL_SENDER_EMAIL||'',googleId:env.GOOGLE_CLIENT_ID||'',googleSecret:env.GOOGLE_CLIENT_SECRET||'',googleEmail:env.GOOGLE_ACCOUNT_EMAIL||'',openaiKey:capabilities.analysis?env.OPENAI_API_KEY:'',youtrustKey:capabilities.signatures?env.YOUTRUST_API_KEY:'',youtrustEnvironment:env.YOUTRUST_ENVIRONMENT,mailFetch,calendarFetch,oauthFetch,youtubeFetch,employeeScanFetch:analysisFetch,employeeImportFetch:analysisFetch,youtrustFetch,feastCalendar:async()=>({day:new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Paris',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date()),feasts:[],names:[],available:false}),capabilities};
  if(initialAccessEmail){
   config.initialAccessEmail=initialAccessEmail;
   config.menuOnly=menuOnly;

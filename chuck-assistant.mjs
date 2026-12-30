@@ -19,7 +19,7 @@ export async function chuckSummary(db,user,day=parisDate()){
  if(canAccess(user,'Actualités')){
   // Match only the user's retained incoming copies; no free text or other recipients.
   const row=(await db.query(`WITH inbox AS (
-   SELECT NOT r.seen AS unread, (${newsDeadline()}>now() AND m.sender_id IS NOT NULL AND m.title LIKE $2 AND NOT EXISTS
+   SELECT (NOT r.seen AND NOT r.archived) AS unread, (NOT r.archived AND ${newsDeadline()}>now() AND m.sender_id IS NOT NULL AND m.title LIKE $2 AND NOT EXISTS
       (SELECT 1 FROM team_messages reply WHERE reply.reply_to_id=m.id AND reply.sender_id=$1)) AS awaiting
    FROM team_message_recipients r JOIN team_messages m ON m.id=r.message_id
    WHERE r.user_id=$1 AND (r.archived OR ${newsDeadline()}>now())
