@@ -206,7 +206,20 @@ test('Rights matrix labels match every published Scalingo tile without changing 
  const {universes}=await import('../security.mjs');
  const menu=await readFile(new URL('../scripts/scalingo-bento-menu.html',import.meta.url),'utf8');
  const tiles=[...menu.matchAll(/data-universe="([^"]+)"[^>]*>.*?<strong>([^<]+)<\/strong>/gs)];
- assert.equal(tiles.length,14);
+ assert.equal(tiles.length,15);
+ assert.equal(tiles.at(-2)[1],'Fun');
+ assert.equal(tiles.at(-1)[1],'STOCKS EN TENSION');
+ const css=await readFile(new URL('../public/bento-menu.css',import.meta.url),'utf8');
+ assert.match(css,/"fun stock-tension \. \. \."/);
+ const {canAccess,canModify}=await import('../security.mjs');
+ const stock='STOCKS EN TENSION';
+ assert.equal(canAccess({role:'admin',rights:[]},stock),true);
+ for(const configured of [false,true]){
+   assert.equal(canAccess({role:'employee',permissions_configured:configured,rights:[]},stock),false);
+   assert.equal(canAccess({role:'employee',permissions_configured:configured,rights:[stock]},stock),true);
+ }
+ assert.equal(canModify({role:'employee',permissions_configured:true,rights:[stock],edit_rights:[]},stock),false);
+ assert.equal(canModify({role:'employee',permissions_configured:true,rights:[stock],edit_rights:[stock]},stock),true);
  for(const [,key,title] of tiles){assert(universes.includes(key),key);assert.equal(universeLabel(key),title,key);}
  assert.equal(universeLabel('Procédures'),'Démarche qualité — Procédures');
 });

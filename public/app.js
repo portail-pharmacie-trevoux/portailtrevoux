@@ -315,6 +315,23 @@ async function openBentoAgenda(){
 }
 async function openUniverse(name,{menuRoot=false}={}){
   if(!session||!tileAllowed(name))return;
+  if(name==='STOCKS EN TENSION'){
+    if(!q('#home .bento-menu [data-universe="STOCKS EN TENSION"]'))return;
+    const request=++universeViewRequest;
+    currentUniverse=name;portalNavigation?.setUniverse(name);
+    q('#home').classList.add('hidden');q('#detail').classList.remove('hidden');
+    q('#hr-import-action')?.remove();q('#universe-publications')?.remove();
+    q('#global-message').textContent='';q('#feedback').textContent='';q('#description').textContent='';
+    setPeopleAddActions(false);setUniverseHeading(name);
+    const status=node('div','Chargement…','empty');
+    q('#content').replaceChildren(status);
+    const isCurrent=()=>request===universeViewRequest&&currentUniverse===name&&status.isConnected&&!!session;
+    try{
+      await api('/api/universes/'+encodeURIComponent(name));
+      if(isCurrent())status.textContent='Module de suivi OCP et CERP Astera en cours de préparation.';
+    }catch(error){if(isCurrent())status.textContent=error.message;}
+    return;
+  }
   if(name==='Indicateurs économiques'){
     if(!session||!tileAllowed(name))return;
     universeViewRequest++;
@@ -968,6 +985,7 @@ const bentoTilesWithoutNews = new Set([
   'Ressources humaines',
   'Laboratoires',
   'Indicateurs économiques',
+  'STOCKS EN TENSION',
   'Contacts utiles',
 ]);
 

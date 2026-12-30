@@ -33,6 +33,7 @@
 #home .bento-menu .challenges{--accent:#805618;--tint:#fff4d9}
 #home .bento-menu :is(.merch,.fun){--accent:#a65320;--tint:#fff0e5}
 #home .bento-menu .hr{--accent:#a33368;--tint:#faeaf1}
+#home .bento-menu .stock-tension{--accent:#a16207;--tint:#fff4db}
 @media(max-width:1050px),(max-aspect-ratio:4/3){
  #home .bento-menu .medium-tiles{grid-template-columns:repeat(6,minmax(0,1fr))}
  #home .bento-menu .medium-tiles .tile{grid-column:span 2;min-height:65px}
@@ -324,7 +325,7 @@
       "challenges quality merch docs orders"
       "people quality merch docs orders"
       "people hr lab contacts economic"
-      "fun . . . .";
+      "fun stock-tension . . .";
   }
   #home .bento-menu .home-modules .challenges {grid-area: challenges; min-height: 0}
   #home .bento-menu .home-modules .quality {grid-area: quality}
@@ -337,6 +338,7 @@
   #home .bento-menu .home-modules .lab {grid-area: lab}
   #home .bento-menu .home-modules .economic {grid-area: economic}
   #home .bento-menu .home-modules .fun {grid-area: fun}
+  #home .bento-menu .home-modules .stock-tension {grid-area: stock-tension}
 }
 
 /* Actions par demande, du contrôle administratif jusqu'à l'emploi du temps. */
