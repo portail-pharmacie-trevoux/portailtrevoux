@@ -11,6 +11,8 @@ export async function readAutomationRuntime(db){
 export async function prepareAutomationCatalog(client,now=new Date()){
  // Existing edits, suspended/deleted jobs and run history remain untouched.
  await ensureMessageAutomations(client,{excludeKinds:['orders']});
+ // A new monthly email starts suspended until the administrator has chosen recipients.
+ await client.query("INSERT INTO message_automations(id,kind,name,config,enabled) VALUES($1,$2,$3,$4::jsonb,FALSE) ON CONFLICT(id) DO NOTHING",['builtin-market-watch','market-watch','Veille marché & réseaux sociaux — e-mail',JSON.stringify({frequency:'monthly',startDate:'2027-01-05',time:'08:00',monthEnd:false,text:'Bonjour, voici la veille marché et réseaux sociaux de {mois}, avec des pistes de travail pour les rayons compléments et parapharmacie.',priority:'normal',canArchive:true,audience:{mode:'default',userIds:[],serviceIds:[]}})]);
  await client.query(`WITH retired AS (
   UPDATE message_automations SET enabled=FALSE,revision=revision+1,updated_at=now()
   WHERE kind='orders' AND enabled=TRUE AND deleted_at IS NULL RETURNING id
@@ -35,7 +37,7 @@ export async function setAutomationRuntime(db,enabled,now=new Date()){
   return await readAutomationRuntime(db);
  }catch(error){await client.query('ROLLBACK').catch(()=>{});throw error;}finally{client.release();}
 }
-export function createProductionJobController({db,secret,allowRecipient,enabled=false,approvalReference='',isPaused=async()=>true,prepare=prepareAutomationCatalog,execute=runMessageAutomations,archive=archiveExpiredNews}){
+export function createProductionJobController({db,secret,allowRecipient,mailer,marketWatchReader,enabled=false,approvalReference='',isPaused=async()=>true,prepare=prepareAutomationCatalog,execute=runMessageAutomations,archive=archiveExpiredNews}){
  let prepared=false;
  return {async tick(now=new Date()){
   if(enabled!==true||approvalReference.trim().length<8)throw Error('PRODUCTION_JOBS_NOT_APPROVED');
@@ -54,7 +56,7 @@ export function createProductionJobController({db,secret,allowRecipient,enabled=
    if(!runtime.enabled)return {ran:false,reason:'paused'};
    // Do not invoke the old standalone reminders, which would duplicate the catalog.
    // The activation timestamp prevents replay of past occurrences; each run is transactional.
-   await execute(db,secret,now,{excludeOrders:true,notBefore:runtime.startedAt,allowRecipient,usePromotionAssignments:true});
+   await execute(db,secret,now,{excludeOrders:true,notBefore:runtime.startedAt,allowRecipient,usePromotionAssignments:true,...(marketWatchReader?{marketWatchReader,mailer}:{})});
    await archive(db);
    await client.query("INSERT INTO settings(key,value) VALUES('scalingo_automations_last_check',$1) ON CONFLICT(key) DO UPDATE SET value=EXCLUDED.value",[now.toISOString()]);
    return {ran:true,automaticResume:false};
@@ -65,8 +67,8 @@ export function createProductionJobController({db,secret,allowRecipient,enabled=
   }
  }};
 }
-export function startScalingoAutomationScheduler({db,secret,allowRecipient,isPaused,intervalMs=15*60*1000}){
- const controller=createProductionJobController({db,secret,allowRecipient,enabled:true,approvalReference:'2026-12-30-user-approved',isPaused});
+export function startScalingoAutomationScheduler({db,secret,allowRecipient,mailer,marketWatchReader,isPaused,intervalMs=15*60*1000}){
+ const controller=createProductionJobController({db,secret,allowRecipient,mailer,marketWatchReader,enabled:true,approvalReference:'2026-12-30-user-approved',isPaused});
  let current=null,stopped=false;
  const tick=()=>{if(stopped||current)return current;current=controller.tick().catch(error=>{if(error.message!=='PRODUCTION_JOBS_PAUSED')console.error('Automatisations Scalingo : vérification nécessaire',error.code||error.name);}).finally(()=>{current=null;});return current;};
  const timer=setInterval(tick,intervalMs);timer.unref?.();void tick();

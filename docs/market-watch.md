@@ -1,0 +1,13 @@
+# Veille publique du marché officinal — Scalingo
+
+L’ampoule de l’analyse mensuelle apparaît uniquement pour une TVA dont l’écart est négatif et la référence strictement positive. Les taux 5,5 % et 20 % disposent d’une veille documentée ; pour les autres taux, le panneau propose seulement un diagnostic. Les périodes partielles et les journées non closes restent signalées. Aucun chiffre d’affaires de la pharmacie ne quitte Portail+.
+
+## Données de veille
+
+`public/market-watch-report.json` est le premier instantané, daté du 30 décembre 2026. La branche de données publique `market-watch-data` contient le même fichier JSON, mis à jour indépendamment du code. Elle doit contenir exclusivement des observations et liens de sources publiques et des pistes génériques : aucun chiffre de l’officine, identifiant, adresse de collaborateur, donnée personnelle, patient, commande ou secret. La seule requête externe de lecture de cette fonctionnalité vise le fichier exact sur raw.githubusercontent.com, sans paramètres ni authentification. Les liens ne sont pas ouverts automatiquement par le navigateur. Les dates, le schéma et les références sont contrôlés, et la réponse est mise en cache 20 minutes. Si le réseau est indisponible, le dernier instantané valide reste lisible avec sa date ; il ne se substitue jamais à une édition mensuelle manquante pour un envoi.
+
+## Envois automatisés
+
+Dans Messagerie → Administration → Envois automatisés, ouvrir `Veille marché & réseaux sociaux — e-mail` avec `+`. Choisir explicitement les deux destinataires actifs souhaités et l’échéance (par défaut le 5 du mois à 8 h, heure de Paris), enregistrer, puis activer le commutateur. Le moteur existant traite les échéances. Le rapport est envoyé par le compte Gmail déjà paramétré sur Scalingo uniquement si l’autorisation d’envoi est active et si l’édition correspond au mois de l’envoi. Une édition absente n’est jamais remplacée par un courriel ancien, et l’historique indique l’absence de veille. Un envoi confirmé ou incertain est conservé par mois et destinataire pour empêcher tout doublon (même en cas de redémarrage ou de modification du jour). Une erreur d’autorisation peut être retentée une fois la connexion rétablie ; un résultat incertain doit être vérifié dans Gmail.
+
+La collecte et l’analyse mensuelles reposent sur une veille des sources publiques avant le jour d’envoi, pas sur un modèle IA payant dans l’hébergeur. La parution d'une nouvelle édition publique n’exige pas de redéploiement du code : mettre à jour uniquement le fichier de données dans `market-watch-data`, en validant le rapport. Ne jamais copier de données nominatives ou locales dans ce fichier. Aucun achat ou changement de prix n'est automatisé.

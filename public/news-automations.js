@@ -1,14 +1,14 @@
 const el=(tag,text='',cls='')=>{const e=document.createElement(tag);e.textContent=text;e.className=cls;return e;};
 const button=(text,action,cls='btn small')=>{const e=el('button',text,cls);e.type='button';e.onclick=action;return e;};
 const frequencies={once:'Une seule fois',daily:'Tous les jours',weekly:'Toutes les semaines',monthly:'Tous les mois',quarterly:'Tous les trimestres',yearly:'Tous les ans'};
-const defaultLabels={rh:'Référent RH',temperature:'Référent chaîne du froid',tierspayant:'Référent tiers payant','merch-validation':'Référent merchandising','merch-free':'Toute l’équipe',orders:'Référent commandes programmées',annual:'Chaque référent, un message par service',training:'Pharmaciens et préparateurs sans formation validée',challenges:'Participants aux challenges du mois',custom:'Toute l’équipe'};
-const notes={challenges:'Chaque destinataire reçoit uniquement ses challenges du mois, regroupés en un message.',training:'Seuls les pharmaciens et préparateurs sans formation validée pour le trimestre reçoivent ce rappel, parmi les destinataires choisis.',annual:'Un message distinct est envoyé pour chaque service rattaché au référent choisi.', 'merch-free':'L’envoi a lieu uniquement si des zones restent libres pour le mois suivant. Les zones remplies mais non validées sont occupées.'};
+const defaultLabels={rh:'Référent RH',temperature:'Référent chaîne du froid',tierspayant:'Référent tiers payant','merch-validation':'Référent merchandising','merch-free':'Toute l’équipe',orders:'Référent commandes programmées',annual:'Chaque référent, un message par service',training:'Pharmaciens et préparateurs sans formation validée',challenges:'Participants aux challenges du mois',custom:'Toute l’équipe','market-watch':'À configurer (collaborateurs sélectionnés)'};
+const notes={'market-watch':'Rapport par e-mail uniquement, via Gmail de la pharmacie. Sélectionnez les destinataires et le jour du mois. Si la veille datée du mois n’est pas disponible, aucun ancien rapport n’est envoyé. Le texte ci-dessous est l’introduction du rapport, pas les données de veille.',challenges:'Chaque destinataire reçoit uniquement ses challenges du mois, regroupés en un message.',training:'Seuls les pharmaciens et préparateurs sans formation validée pour le trimestre reçoivent ce rappel, parmi les destinataires choisis.',annual:'Un message distinct est envoyé pour chaque service rattaché au référent choisi.', 'merch-free':'L’envoi a lieu uniquement si des zones restent libres pour le mois suivant. Les zones remplies mais non validées sont occupées.'};
 const wallLabel=value=>value?value.slice(0,10).split('-').reverse().join('/')+' à '+value.slice(11,16):'—';
 export async function renderNewsAutomations({container,api,isCurrent=()=>true,readOnly=false}){
  async function fetchData(){
   const result=await api('/api/news/automations');
   if(result.runtime){
-   try{const event=await api('/api/stock-watch/automation');result.jobs.push({...event.job,stockVariables:event.variables,monitoringActive:event.monitoringActive,intervalMinutes:event.intervalMinutes});}
+   try{const event=await api('/api/stock-watch/automation');if(event?.job?.kind!=='stock-return'||!event.job.config)throw Error('Programmation stock indisponible');result.jobs.push({...event.job,stockVariables:event.variables,monitoringActive:event.monitoringActive,intervalMinutes:event.intervalMinutes});}
    catch{result.stockAutomationUnavailable=true;}
   }
   return result;
@@ -67,7 +67,7 @@ export async function renderNewsAutomations({container,api,isCurrent=()=>true,re
    function updateState(){
     stateLabel.textContent=job.enabled?'Actif':'Suspendu';stateLabel.classList.toggle('is-active',job.enabled);
     toggle.textContent=job.enabled?'ON':'OFF';toggle.setAttribute('aria-checked',String(job.enabled));toggle.title=job.enabled?'Suspendre cet envoi':'Activer cet envoi';
-    next.textContent=event?(job.monitoringActive?'Prochain envoi : au prochain retour en stock confirmé':'Veille automatique non raccordée.'):'Prochain envoi : '+wallLabel(job.next);
+    next.textContent=event?(job.monitoringActive?'Prochain envoi : au prochain retour en stock confirmé':'Veille automatique non raccordée.'):'Prochain envoi : '+wallLabel(job.next)+(job.kind==='market-watch'?' · e-mail':'');
    }
    updateState();stateLine.append(stateLabel);if(!readOnly)stateLine.append(toggle);stateLine.append(timing);
    info.append(el('h4',job.name),stateLine,el('p','Destinataires : '+targetLabel(job)),next);
@@ -100,8 +100,8 @@ export async function renderNewsAutomations({container,api,isCurrent=()=>true,re
   name.required=true;name.maxLength=120;name.value=job?.name||'';enabled.type=end.type=archive.type='checkbox';enabled.checked=job?.enabled??false;end.checked=config.monthEnd;archive.checked=config.canArchive;
   start.type='date';start.required=true;start.value=config.startDate;time.type='time';time.required=true;time.value=config.time;text.rows=8;text.maxLength=500;text.required=true;text.value=config.text;
   const field=(title,input)=>{const label=el('label',title,'field');label.append(input);form.append(label);};
-  for(const [value,label]of Object.entries(frequencies)){const option=el('option',label);option.value=value;frequency.append(option);}frequency.value=config.frequency;
-  for(const [value,label]of [['default','Destinataires habituels de ce rappel'],['users','Collaborateurs sélectionnés'],['services','Référents des services sélectionnés'],['all','Toute l’équipe active']]){const o=el('option',label);o.value=value;o.disabled=value==='default'&&(fresh||job.kind==='custom');audience.append(o);}audience.value=config.audience.mode;
+  for(const [value,label]of Object.entries(frequencies)){const option=el('option',label);option.value=value;option.disabled=job?.kind==='market-watch'&&value!=='monthly';frequency.append(option);}frequency.value=config.frequency;
+  for(const [value,label]of [['default','Destinataires habituels de ce rappel'],['users','Collaborateurs sélectionnés'],['services','Référents des services sélectionnés'],['all','Toute l’équipe active']]){const o=el('option',label);o.value=value;o.disabled=job?.kind==='market-watch'?value!=='users':value==='default'&&(fresh||job.kind==='custom');audience.append(o);}audience.value=job?.kind==='market-watch'?'users':config.audience.mode;
   people.append(el('legend','Collaborateurs actifs'));services.append(el('legend','Services — référent actuel'));
   const selectedUsers=new Set(config.audience.userIds),selectedServices=new Set(config.audience.serviceIds);
   for(const [items,box,selected]of [[data.people,people,selectedUsers],[data.services,services,selectedServices]])for(const item of items){const check=el('input'),label=el('label');check.type='checkbox';check.value=String(item.id);check.checked=selected.has(item.id);check.onchange=()=>check.checked?selected.add(item.id):selected.delete(item.id);label.append(check,el('span',item.service?item.service+' — '+(item.active?item.collaborator_name:'aucun référent actif'):item.name));box.append(label);}

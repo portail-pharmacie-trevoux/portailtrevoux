@@ -27,7 +27,41 @@ export async function renderEconomicIndicators({container,api,isAdmin,isCurrent}
   toolbar.append(monthLabel,comparisonLabel);
   const rolling=element('section');
   rolling.setAttribute('aria-label','Chiffre d’affaires HT glissant');
-  let rows=[],annualReference=null,mdlByMonth={};
+  let rows=[],annualReference=null,mdlByMonth={},marketWatch=null;
+  const marketWatchDialog=element('dialog');
+  marketWatchDialog.setAttribute('aria-label','Recommandations de marché');
+  marketWatchDialog.className='people-administration-dialog';
+  marketWatchDialog.style.cssText='max-width:min(900px,calc(100% - 32px));max-height:85vh;overflow:auto';
+  const dateLabel=value=>value.split('-').reverse().join('/');
+  const partial=report=>report&&(report.includesOpenDays||report.period&&(report.period.from.slice(-2)!=='01'||Number(report.period.to.slice(-2))!==new Date(Date.UTC(Number(report.month.slice(0,4)),Number(report.month.slice(5,7)),0)).getUTCDate()));
+  function showMarketWatch(rate,label,value,baseline,current,previous){
+    marketWatchDialog.replaceChildren();
+    const header=element('header');
+    const close=button('Fermer',()=>marketWatchDialog.close());
+    header.append(element('h2','💡 Recommandations · '+label),close);
+    const delta=value-baseline;
+    marketWatchDialog.append(header,element('p',monthName(current.month)+' / '+monthName(previous.month)+' : '+format.format(delta/100)+' HT'+(baseline>0?' · '+percent.format(delta/baseline):'')));
+    if(partial(current)||partial(previous))marketWatchDialog.append(element('p','Attention : période partielle ou journées non clôturées. Confirmer l’écart à périmètre et durée identiques avant toute décision.'));
+    const category=marketWatch?.categories?.[String(rate)];
+    if(!category){
+      marketWatchDialog.append(element('h3','Diagnostic avant recommandation'),element('p',rate===550||rate===2000?'La veille de marché n’est pas encore disponible. Vérifier les ventes par EAN, le stock et la marge avant de passer une commande.':'Pas de recommandation de marques pour ce taux : vérifier le mix produits, les volumes, la saisonnalité et le classement TVA. Ne pas stimuler la délivrance de médicaments pour un objectif de chiffre.'));
+    }else{
+      marketWatchDialog.append(element('h3',category.title),element('p','Veille publique actualisée le '+dateLabel(marketWatch.asOf)+' · édition '+marketWatch.edition+'. Les périodes des sources sont indiquées ci-dessous.'),element('p',category.context));
+      const grid=element('section');grid.style.cssText='display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:12px;margin:12px 0';
+      for(const entry of category.items){
+        const card=element('article');card.style.cssText='border:1px solid #e6d9ac;border-radius:12px;padding:12px;background:#fff';
+        const h=element('h3',entry.brand);h.style.margin='0 0 .4rem';
+        const priority=element('strong',entry.priority);priority.style.color='#6b4c00';
+        const sourceList=element('p');sourceList.style.fontSize='.86rem';
+        for(const id of entry.sources){const source=category.sources.find(item=>item.id===id);if(!source)continue;const link=element('a',source.label);link.href=source.url;link.target='_blank';link.rel='noopener noreferrer';sourceList.append(link,element('br'));}
+        card.append(h,priority,element('p',entry.type+' · '+entry.signal),element('p','Action : '+entry.action),sourceList);grid.append(card);
+      }
+      marketWatchDialog.append(grid,element('h3','Sources et périmètre'));
+      const list=element('ul');for(const source of category.sources){const item=element('li'),link=element('a',source.label);link.href=source.url;link.target='_blank';link.rel='noopener noreferrer';item.append(link);list.append(item);}marketWatchDialog.append(list);
+    }
+    marketWatchDialog.append(element('p','Les familles commerciales ne correspondent pas exactement aux taux de TVA. Vérifier par EAN : ventes en unités, marge HT, stock, prix internet et adéquation au besoin. Les données nationales et les signaux sociaux ne prouvent pas la demande locale. Aucun achat ni changement de prix automatique.'));
+    marketWatchDialog.showModal();close.focus();
+  }
   const total=record=>record.rates.reduce((sum,row)=>sum+row.cents,0);
   function drawRolling(){
     rolling.replaceChildren();
@@ -122,7 +156,7 @@ export async function renderEconomicIndicators({container,api,isAdmin,isCurrent}
       const cell=element('th',label);cell.scope='col';header.append(cell);
     }
     const body=table.createTBody();
-    const add=(label,value,baseline)=>{
+    const add=(label,value,baseline,rate=null)=>{
       const row=body.insertRow(),heading=element('th',label);heading.scope='row';row.append(heading);
       const delta=baseline===null?null:value-baseline;
       for(const text of [format.format(value/100),baseline===null?'—':format.format(baseline/100),delta===null?'—':format.format(delta/100)])row.insertCell().textContent=text;
@@ -142,6 +176,13 @@ export async function renderEconomicIndicators({container,api,isAdmin,isCurrent}
       badge.append(arrow,element('span',baseline?trend[1]+' '+percent.format(delta/Math.abs(baseline)):trend[1]));
       if(!baseline&&delta)badge.title='Pourcentage indisponible : CA de référence nul.';
       change.append(badge);
+      if(rate!==null&&delta<0&&baseline>0){
+        const idea=button('💡',()=>showMarketWatch(rate,label,value,baseline,current,previous));
+        idea.className='btn small economic-market-watch';idea.title='Consulter les recommandations pour '+label;
+        idea.setAttribute('aria-label',idea.title);idea.setAttribute('aria-haspopup','dialog');
+        idea.style.cssText='margin-left:.5rem;padding:.3rem .6rem;border:1px solid #e1ba54;background:#fff5d5;border-radius:.65rem;min-width:40px;min-height:40px;vertical-align:middle';
+        change.append(idea);
+      }
     };
     add('Total officine',total(current),previous?total(previous):null);
     const rates=new Set([...current.rates,...(previous?.rates||[])].map(row=>row.rate));
@@ -149,7 +190,7 @@ export async function renderEconomicIndicators({container,api,isAdmin,isCurrent}
     const mdlLabels=['CA total SMR','Génériques','MDL < 0,82 €','0,82 € à 1,91 €','1,91 € à 22,90 €','22,90 € à 150,00 €','150,00 € à 450,00 €','450,00 € à 468,97 €','468,97 € à 1 930,00 €','MDL > 1 930,00 €'];
     if(mdlByMonth[current.month])rates.add(210);
     for(const rate of [...rates].sort((a,b)=>a-b)){
-      add('TVA '+new Intl.NumberFormat('fr-FR').format(rate/100)+' %',forRate(current,rate),previous?forRate(previous,rate):null);
+      add('TVA '+new Intl.NumberFormat('fr-FR').format(rate/100)+' %',forRate(current,rate),previous?forRate(previous,rate):null,rate);
       if(rate!==210||!mdlByMonth[current.month])continue;
       const disclosure=element('details');
       disclosure.append(element('summary','Détail MDL · '+monthName(current.month)));
@@ -337,6 +378,9 @@ export async function renderEconomicIndicators({container,api,isAdmin,isCurrent}
     admin.setAttribute('aria-haspopup','dialog');
     toolbar.append(admin,dialog);
   }
-  container.replaceChildren(rolling,toolbar,status,output);
+  container.replaceChildren(rolling,toolbar,status,output,marketWatchDialog);
+  // Market intelligence is independent of the financial calculation; an offline source never hides the CA.
+  const research=api('/api/economic-indicators/market-watch').then(data=>{marketWatch=data;}).catch(()=>{});
   try{await load();}catch(error){if(isCurrent())status.textContent=error.message;}
+  await research;
 }

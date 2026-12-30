@@ -28,6 +28,7 @@ export function registerMessageAutomationAdmin({app,db,auth,ready,admin,csrf,fai
    let before=null,id=creating?'custom-'+randomUUID():req.params.id;
    if(!creating){before=(await client.query('SELECT * FROM message_automations WHERE id=$1 AND deleted_at IS NULL FOR UPDATE',[id])).rows[0];if(!before||(scalingoRuntime&&before.kind==='orders'))throw fail(404,'Programmation introuvable.');if(before.revision!==req.body.revision)throw fail(409,'Cette programmation a changé. Actualisez-la avant de l’enregistrer.');}
    else if(Number((await client.query('SELECT count(*) AS count FROM message_automations WHERE deleted_at IS NULL')).rows[0].count)>=100)throw fail(400,'Limite de 100 programmations atteinte.');
+   if(before?.kind==='market-watch'&&(data.config.frequency!=='monthly'||data.config.audience.mode!=='users'||!data.config.audience.userIds.length))throw fail(400,'La veille est mensuelle : choisissez les collaborateurs destinataires.');
    await validateTargets(client,data.config);
    const row=(await client.query(creating?'INSERT INTO message_automations(id,kind,name,enabled,config,created_by,updated_by) VALUES($1,\'custom\',$2,$3,$4::jsonb,$5,$5) RETURNING id,revision':'UPDATE message_automations SET name=$2,enabled=$3,config=$4::jsonb,updated_by=$5,revision=revision+1,activation_at=now(),updated_at=now() WHERE id=$1 RETURNING id,revision',[id,data.name,data.enabled,JSON.stringify(data.config),req.auth.id])).rows[0];
    await client.query('INSERT INTO message_automation_changes(automation_id,actor_id,action,before_value,after_value) VALUES($1,$2,$3,$4::jsonb,$5::jsonb)',[id,req.auth.id,creating?'create':'update',before?JSON.stringify({name:before.name,config:before.config,enabled:before.enabled}):null,JSON.stringify(data)]);
@@ -47,6 +48,7 @@ export function registerMessageAutomationAdmin({app,db,auth,ready,admin,csrf,fai
    const before=(await client.query('SELECT * FROM message_automations WHERE id=$1 AND deleted_at IS NULL FOR UPDATE',[req.params.id])).rows[0];
    if(!before||(scalingoRuntime&&before.kind==='orders'))throw fail(404,'Programmation introuvable.');
    if(before.revision!==revision)throw fail(409,'Cette programmation a changé. Actualisez-la avant de modifier son état.');
+   if(before.kind==='market-watch'&&enabled&&(before.config.frequency!=='monthly'||before.config.audience.mode!=='users'||!before.config.audience.userIds.length))throw fail(400,'Choisissez les destinataires dans les détails de la veille avant activation.');
    let row={id:before.id,enabled:before.enabled,revision:before.revision};
    if(enabled!==before.enabled){
     if(enabled&&before.config.frequency==='once'&&before.config.startDate+'T'+before.config.time+':00'<=parisWall())throw fail(400,'Cette échéance est déjà passée. Modifiez la date avant de réactiver cet envoi unique.');

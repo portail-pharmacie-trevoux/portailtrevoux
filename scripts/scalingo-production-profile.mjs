@@ -14,6 +14,7 @@ import {registerScalingoWwwRedirect} from './scalingo-www-redirect.mjs';
 import {registerScalingoTrevouxEntry} from './scalingo-trevoux-entry-preview.mjs';
 import {scalingoAdminAuth,scalingoUniverseBoundary} from './scalingo-universal-rights.mjs';
 import {createWebProductSearch} from '../merchandising-web-identity.mjs';
+import {createMarketWatchReader} from '../market-watch.mjs';
 const refusal=(code,message=code)=>Object.assign(Error(message),{status:409,code});
 export function productionCapabilities(env){
  const approved=env.SCALINGO_EXTERNAL_SERVICES_APPROVED==='true',flag=name=>approved&&env[name]==='true';
@@ -42,6 +43,8 @@ export function productionConfig(env,adapters={}){
  const analysisFetch=permit(capabilities.analysis||capabilities.productWeb,u=>u.hostname==='api.openai.com');
  const youtrustFetch=permit(capabilities.signatures,u=>['api.yousign.app','api-sandbox.yousign.app'].includes(u.hostname));
  const config={chuckAssistant:true,separateLeavePlanning:true,origin,allowedOrigins:scalingoAllowedOrigins,secret:env.APP_SECRET,homepageHTML:scalingoHomepage({bento:true}),bentoAgenda:true,scalingoChallengeDeletion:true,procedureAdminManagement:true,employeeAccountsReadOnly:true,scalingoEmployeeLifecycle:true,scalingoAccountCreation:true,scalingoAccountManagement:true,employeeImportConsentRequired:true,invitationSendingEnabled:capabilities.mailDelivery,messageAutomationAdminEnabled:true,scalingoAutomationRuntime:true,trainingAttestationsEnabled:true,temperatureAssessmentCompatibility:true,purgeNewsOnRead:false,calendarReadThrough:false,enforceOAuthCanonicalOrigin:true,mailEmail:env.MAIL_SENDER_EMAIL||'',googleId:env.GOOGLE_CLIENT_ID||'',googleSecret:env.GOOGLE_CLIENT_SECRET||'',googleEmail:env.GOOGLE_ACCOUNT_EMAIL||'',openaiKey:capabilities.analysis?env.OPENAI_API_KEY:'',youtrustKey:capabilities.signatures?env.YOUTRUST_API_KEY:'',youtrustEnvironment:env.YOUTRUST_ENVIRONMENT,mailFetch,calendarFetch,oauthFetch,youtubeFetch,employeeScanFetch:analysisFetch,employeeImportFetch:analysisFetch,youtrustFetch,feastCalendar:async()=>({day:new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Paris',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date()),feasts:[],names:[],available:false}),capabilities};
+ // Independent public-only feed: no request or employee data appears in the fetch.
+ config.marketWatchReader=createMarketWatchReader({fetchImpl:transport});
  if(initialAccessEmail){
   config.initialAccessEmail=initialAccessEmail;
   config.menuOnly=menuOnly;

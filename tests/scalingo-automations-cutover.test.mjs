@@ -5,7 +5,7 @@ import {automationPayloads,runMessageAutomations} from '../message-automation-en
 import {automationDefaults} from '../message-automation-defaults.mjs';
 import {archiveExpiredNews} from '../news.mjs';
 
-test('Scalingo: activate at deployment, eight catalog entries, remove orders, persisted pause, single lock, no retroactive replay',async()=>{
+test('Scalingo: activate at deployment, nine catalog entries, remove orders, persisted pause, single lock, no retroactive replay',async()=>{
  const settings=new Map(),catalog=new Set(['builtin-challenges','custom-existing']),calls=[],executions=[],archives=[];
  let busy=false;
  const query=async(sql,args=[])=>{
@@ -20,7 +20,8 @@ test('Scalingo: activate at deployment, eight catalog entries, remove orders, pe
  const db={query,connect:async()=>({query,release(){}})},runtime={db,secret:'fixture',enabled:true,approvalReference:'fixture approved',isPaused:async()=>false,execute:async(...a)=>executions.push(a),archive:async()=>archives.push(true)};
  const first=new Date('2026-12-30T09:14:00Z'),worker=createProductionJobController(runtime);
  assert.equal((await worker.tick(first)).ran,true);
- assert.equal(catalog.size,9);assert(!catalog.has('builtin-orders'));
+ assert.equal(catalog.size,10);assert(catalog.has('builtin-market-watch'));assert(!catalog.has('builtin-orders'));
+ assert(calls.some(([sql,args])=>sql.includes('FALSE) ON CONFLICT')&&args[0]==='builtin-market-watch'));
  assert(calls.some(([sql])=>sql.includes("WHERE kind='orders' AND enabled=TRUE")));
  assert.equal(executions[0][3].excludeOrders,true);assert.equal(executions[0][3].notBefore,first.toISOString());
  assert.equal(executions[0][3].usePromotionAssignments,true);assert.equal(archives.length,1);

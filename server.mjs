@@ -117,7 +117,7 @@ export function createApp(db,config) {
   const orderMFA=registerOrderMFA({app,db,auth,ready,csrf,viewUniverse,fail,secret,freshDirectory:config.menuOnly===true,initialAccessEmail:config.initialAccessEmail});
   app.use('/api/order-planning',auth,ready,viewUniverse("Outils d'aide aux commandes"),orderMFA.guard);
   registerOrderPlanning({app,db,auth,ready,csrf,viewUniverse,editUniverse,fail,secret});
-  if(config.menuOnly===true)registerEconomicIndicators({app,db,auth,ready,admin,csrf,fail,editUniverse,uploadParser:express.json({limit:'28mb'})});
+  if(config.menuOnly===true)registerEconomicIndicators({app,db,auth,ready,admin,csrf,fail,editUniverse,marketWatchReader:config.marketWatchReader,uploadParser:express.json({limit:'28mb'})});
   registerNews({app,db,auth,ready,csrf,viewUniverse,fail,freshDirectory:config.menuOnly===true,initialAccessEmail:config.initialAccessEmail,purgeOnRead:config.purgeNewsOnRead!==false,autoArchive:config.scalingoAutomationRuntime===true,automationFields:config.messageAutomationAdminEnabled===true,uploadParser:express.json({limit:'15mb'})});
    // Scalingo has a single automation catalog and a persisted global control.
    if(config.messageAutomationAdminEnabled===true)registerMessageAutomationAdmin({app,db,auth,ready,admin,csrf,fail,scalingoRuntime:config.scalingoAutomationRuntime===true,allowRecipient:config.scalingoAutomationRuntime?config.allowsPortalUser:undefined});

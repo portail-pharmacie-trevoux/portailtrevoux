@@ -47,3 +47,16 @@ test('Each automation has its own persistent switch and inline expandable editor
   if(originalWindow===undefined)delete globalThis.window;else globalThis.window=originalWindow;
  }
 });
+
+test('Veille mensuelle : ligne e-mail, sélection de destinataires et options limitées',async()=>{
+ const originalDocument=globalThis.document,originalWindow=globalThis.window;
+ globalThis.document={head:new Element('head'),querySelector:()=>null,createElement:tag=>new Element(tag)};globalThis.window={confirm:()=>true};
+ const container=new Element('div'),job={id:'builtin-market-watch',kind:'market-watch',name:'Veille e-mail',enabled:false,revision:1,config:{...structuredClone(config),audience:{mode:'default',userIds:[],serviceIds:[]}},next:null};
+ try{
+ await renderNewsAutomations({container,api:async(path)=>{if(path==='/api/stock-watch/automation')throw Error('indisponible');return {jobs:[job],runtime:{enabled:true},history:[],people:[{id:10,name:'A'},{id:11,name:'B'}],services:[],variables:[]};}});
+ assert(find(container,e=>e.textContent==='Destinataires : À configurer (collaborateurs sélectionnés)'));
+ assert(find(container,e=>e.textContent==='Prochain envoi : — · e-mail'));
+ await find(container,e=>e.className==='btn small news-automation-expand').onclick();
+ assert(find(container,e=>e.textContent.startsWith('Rapport par e-mail uniquement')));const options=all(container).filter(e=>e.tagName==='option');assert(options.find(e=>e.value==='daily').disabled);assert(options.find(e=>e.value==='all').disabled);assert(!options.find(e=>e.value==='users').disabled);
+ }finally{globalThis.document=originalDocument;globalThis.window=originalWindow;}
+});

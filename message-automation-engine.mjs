@@ -1,4 +1,5 @@
 import {automationOccurrence,automationContext,parisWall,normalizeService,renderAutomationText} from './message-automation-model.mjs';
+import {deliverMarketWatchEmails} from './market-watch.mjs';
 import {orderDigest} from './order-reminders.mjs';
 import {isOrderService} from './order-service.mjs';
 import {merchandisingFreeDigest} from './merchandising-free-reminders.mjs';
@@ -43,7 +44,7 @@ export async function automationPayloads(db,job,date,secret,now=new Date(),{allo
  }
  return [payload(targets.map(p=>p.id))];
 }
-export async function runMessageAutomations(db,secret,now=new Date(),{excludeOrders=false,notBefore,allowRecipient,usePromotionAssignments=false}={}){
+export async function runMessageAutomations(db,secret,now=new Date(),{excludeOrders=false,notBefore,allowRecipient,usePromotionAssignments=false,marketWatchReader,mailer}={}){
  const jobs=(await db.query('SELECT id FROM message_automations WHERE enabled=TRUE AND deleted_at IS NULL'+(excludeOrders?" AND kind<>'orders'":'')+' ORDER BY id')).rows;
  for(const candidate of jobs){
   const client=await db.connect();let occurrence=null;
@@ -55,6 +56,15 @@ export async function runMessageAutomations(db,secret,now=new Date(),{excludeOrd
    if(!occurrence||occurrence.wall<parisWall(new Date(job.activation_at))||(notBefore&&occurrence.wall<parisWall(new Date(notBefore)))){await client.query('COMMIT');continue;}
    const previous=(await client.query('SELECT status FROM message_automation_runs WHERE automation_id=$1 AND occurrence=$2::date',[job.id,occurrence.date])).rows[0];
    if(previous&&previous.status!=='failed'){await client.query('COMMIT');continue;}
+   if(job.kind==='market-watch'){
+    // Do not generate a team message or send an older edition. Each email is
+    // separately claimed on the pool before sending, so rollback cannot duplicate it.
+    const report=marketWatchReader?await marketWatchReader():null;
+    const result=await deliverMarketWatchEmails(db,{job,occurrence:occurrence.date,report,mailer,allowRecipient,now,heading:renderAutomationText(job.config.text,automationContext(occurrence.date))});
+    await client.query(`INSERT INTO message_automation_runs(automation_id,occurrence,status,recipient_count,message_count,error) VALUES($1,$2::date,$3,$4,$5,$6)
+     ON CONFLICT(automation_id,occurrence) DO UPDATE SET status=EXCLUDED.status,recipient_count=EXCLUDED.recipient_count,message_count=EXCLUDED.message_count,error=EXCLUDED.error,completed_at=now()`,[job.id,occurrence.date,result.status,result.recipientCount,result.messageCount,result.error]);
+    await client.query('COMMIT');continue;
+   }
    const payloads=await automationPayloads(client,job,occurrence.date,secret,now,{allowRecipient,usePromotionAssignments});let deliveries=0,messages=0;
    for(const p of payloads){
     if(!p.recipients.length)continue;

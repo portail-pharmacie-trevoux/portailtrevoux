@@ -5,12 +5,15 @@ const annualKey='economic_turnover_reference:2025';
 const referenceRates=[0,210,550,1000,2000];
 const validMonth=value=>typeof value==='string'&&/^20\d{2}-(0[1-9]|1[0-2])$/.test(value);
 
-export function registerEconomicIndicators({app,db,auth,ready,admin,csrf,fail,uploadParser,editUniverse}){
+export function registerEconomicIndicators({app,db,auth,ready,admin,csrf,fail,uploadParser,editUniverse,marketWatchReader}){
   const manage=editUniverse?editUniverse('Indicateurs économiques'):admin;
   const readAccess=(req,res,next)=>{
     if(req.auth.role==='admin'||req.auth.rights?.includes('Indicateurs économiques'))return next();
     return next(fail(403,'Accès aux indicateurs économiques non autorisé.'));
   };
+  if(marketWatchReader)app.get('/api/economic-indicators/market-watch',auth,ready,readAccess,async(req,res)=>{
+    res.set('Cache-Control','private, no-store').json(await marketWatchReader());
+  });
   app.get('/api/economic-indicators',auth,ready,readAccess,async(req,res)=>{
     if(req.query.detail==='mdl'){
       const records=JSON.parse(process.env.PORTAIL_ECONOMIC_MDL_MONTHLY||'{}');
