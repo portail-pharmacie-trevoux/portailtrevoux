@@ -5,7 +5,15 @@ const defaultLabels={rh:'Référent RH',temperature:'Référent chaîne du froid
 const notes={challenges:'Chaque destinataire reçoit uniquement ses challenges du mois, regroupés en un message.',training:'Seuls les pharmaciens et préparateurs sans formation validée pour le trimestre reçoivent ce rappel, parmi les destinataires choisis.',annual:'Un message distinct est envoyé pour chaque service rattaché au référent choisi.', 'merch-free':'L’envoi a lieu uniquement si des zones restent libres pour le mois suivant. Les zones remplies mais non validées sont occupées.'};
 const wallLabel=value=>value?value.slice(0,10).split('-').reverse().join('/')+' à '+value.slice(11,16):'—';
 export async function renderNewsAutomations({container,api,isCurrent=()=>true,readOnly=false}){
- let data=await api('/api/news/automations');if(!isCurrent())return;
+ async function fetchData(){
+  const result=await api('/api/news/automations');
+  if(result.runtime){
+   try{const event=await api('/api/stock-watch/automation');result.jobs.push({...event.job,stockVariables:event.variables,monitoringActive:event.monitoringActive,intervalMinutes:event.intervalMinutes});}
+   catch{result.stockAutomationUnavailable=true;}
+  }
+  return result;
+ }
+ let data=await fetchData();if(!isCurrent())return;
  const styleUrl='/news-automations.css?v=20261230-switches';
  const oldStyle=document.querySelector('link[data-news-automations]');
  if(oldStyle){if(oldStyle.getAttribute('href')!==styleUrl)oldStyle.href=styleUrl;}
@@ -28,7 +36,7 @@ export async function renderNewsAutomations({container,api,isCurrent=()=>true,re
  function openEditor(job,host,control){
   if(editing?.host===host){closeEditor();return;}
   if(!closeEditor())return;
-  editing={job,host,control,dirty:false,busy:false};host.hidden=false;setExpanded(control,true);edit(job,host,editing);
+  editing={job,host,control,dirty:false,busy:false};host.hidden=false;setExpanded(control,true);if(job?.kind==='stock-return')editStock(job,host,editing);else edit(job,host,editing);
  }
  function draw(){
   runtimeBox.replaceChildren();
@@ -39,17 +47,18 @@ export async function renderNewsAutomations({container,api,isCurrent=()=>true,re
    // keep a recovery action so that individual switches cannot misleadingly appear to send.
    if(!readOnly&&!data.runtime.enabled){const resume=button('Réactiver le moteur d’envoi',async()=>{if(!closeEditor()||pendingToggles.size)return;resume.disabled=true;try{await api('/api/news/automations/runtime','POST',{enabled:true});await reload();status.textContent='Moteur d’envoi réactivé.';}catch(error){status.textContent=error.message;}finally{resume.disabled=false;}});runtimeBox.append(resume);}
   }else runtimeBox.append(el('p','Les horaires sont en heure de Paris.','field-note'));
-  list.replaceChildren();if(!data.jobs.length)list.append(el('p','Aucune programmation enregistrée.','field-note'));
+  list.replaceChildren();if(data.stockAutomationUnavailable)list.append(el('p','Programmation Retours en stock : module indisponible.','field-note'));if(!data.jobs.length)list.append(el('p','Aucune programmation enregistrée.','field-note'));
   for(const [index,job] of data.jobs.entries()){
    const row=el('article','','news-automation-row'),header=el('div','','news-automation-row-header'),info=el('div','','news-automation-row-info'),actions=el('div','','news-automation-actions'),detail=el('section','','news-automation-detail');
    detail.id='news-automation-detail-'+index;detail.hidden=true;
-   const stateLine=el('div','','news-automation-state-line'),stateLabel=el('span','','news-automation-state-label'),timing=el('span',frequencies[job.config.frequency]+' · '+job.config.time+' · '+(job.config.monthEnd?'dernier jour du mois':'à partir du '+job.config.startDate.split('-').reverse().join('/')),'news-automation-timing');
+   const event=job.kind==='stock-return';
+   const stateLine=el('div','','news-automation-state-line'),stateLabel=el('span','','news-automation-state-label'),timing=el('span',event?'Sur détection d’un retour en stock · contrôle prévu toutes les '+job.intervalMinutes+' min':frequencies[job.config.frequency]+' · '+job.config.time+' · '+(job.config.monthEnd?'dernier jour du mois':'à partir du '+job.config.startDate.split('-').reverse().join('/')),'news-automation-timing');
    const next=el('p','','field-note'),feedback=el('p','','status-line');feedback.setAttribute('role','status');feedback.hidden=true;
    const toggle=button('',async()=>{
     if(pendingToggles.has(job.id)||editing?.busy)return;
     pendingToggles.add(job.id);toggle.disabled=true;feedback.hidden=true;
     try{
-     const result=await api('/api/news/automations/'+encodeURIComponent(job.id)+'/status','PATCH',{enabled:!job.enabled,revision:job.revision});
+     const result=await api(event?'/api/stock-watch/automation/status':'/api/news/automations/'+encodeURIComponent(job.id)+'/status','PATCH',{enabled:!job.enabled,revision:job.revision});
      if(!isCurrent())return;Object.assign(job,result);updateState();
     }catch(error){if(isCurrent()){feedback.textContent=error.message;feedback.hidden=false;}}
     finally{pendingToggles.delete(job.id);toggle.disabled=false;}
@@ -58,7 +67,7 @@ export async function renderNewsAutomations({container,api,isCurrent=()=>true,re
    function updateState(){
     stateLabel.textContent=job.enabled?'Actif':'Suspendu';stateLabel.classList.toggle('is-active',job.enabled);
     toggle.textContent=job.enabled?'ON':'OFF';toggle.setAttribute('aria-checked',String(job.enabled));toggle.title=job.enabled?'Suspendre cet envoi':'Activer cet envoi';
-    next.textContent='Prochain envoi : '+wallLabel(job.next);
+    next.textContent=event?(job.monitoringActive?'Prochain envoi : au prochain retour en stock confirmé':'Veille automatique non raccordée.'):'Prochain envoi : '+wallLabel(job.next);
    }
    updateState();stateLine.append(stateLabel);if(!readOnly)stateLine.append(toggle);stateLine.append(timing);
    info.append(el('h4',job.name),stateLine,el('p','Destinataires : '+targetLabel(job)),next);
@@ -69,7 +78,22 @@ export async function renderNewsAutomations({container,api,isCurrent=()=>true,re
    header.append(info,actions);row.append(header,feedback,detail);list.append(row);
   }
  }
- async function reload(){data=await api('/api/news/automations');if(isCurrent())draw();}
+ async function reload(){data=await fetchData();if(isCurrent())draw();}
+ function editStock(job,host,session){
+  const form=el('form','','news-automation-form'),name=el('input'),text=el('textarea'),priority=el('select'),archive=el('input'),feedback=el('p','','status-line'),preview=el('pre','','news-automation-preview');
+  name.required=true;name.maxLength=120;name.value=job.name;text.rows=7;text.maxLength=500;text.required=true;text.value=job.config.text;archive.type='checkbox';archive.checked=job.config.canArchive;
+  for(const [value,label] of [['normal','Normale'],['important','Important']]){const option=el('option',label);option.value=value;priority.append(option);}priority.value=job.config.priority;
+  const field=(title,input)=>{const label=el('label',title,'field');label.append(input);form.append(label);};
+  field('Nom de la programmation',name);
+  form.append(el('p','Déclenchement : uniquement après un retour en stock confirmé, jamais à échéance fixe. Contrôle prévu toutes les '+job.intervalMinutes+' minutes.','field-note'),el('p','Destinataires : toute l’équipe active. Aucun message si aucun produit n’est disponible.','field-note'));
+  field('Texte du message — 500 caractères maximum',text);
+  const vars=el('details');vars.append(el('summary','Variables disponibles'),el('p',job.stockVariables.map(v=>'{'+v+'}').join(' · ')));form.append(vars);
+  field('Priorité',priority);field('Autoriser l’archivage du message',archive);
+  const payload=()=>({name:name.value,enabled:job.enabled,revision:job.revision,config:{...job.config,text:text.value,priority:priority.value,canArchive:archive.checked}});
+  const save=el('button','Enregistrer','btn primary');save.type='submit';const cancel=button('Annuler',()=>closeEditor({discard:true})),show=button('Aperçu du texte',async()=>{try{const result=await api('/api/stock-watch/automation/preview','POST',payload());preview.textContent=result.text;preview.hidden=false;}catch(error){feedback.textContent=error.message;}});
+  preview.hidden=true;feedback.setAttribute('role','status');form.append(preview,feedback,show,cancel,save);host.replaceChildren(form);form.addEventListener('input',()=>{session.dirty=true;});form.addEventListener('change',()=>{session.dirty=true;});name.focus();
+  form.onsubmit=async e=>{e.preventDefault();if(save.disabled||pendingToggles.size)return;session.busy=true;save.disabled=cancel.disabled=show.disabled=true;feedback.textContent='Enregistrement…';try{await api('/api/stock-watch/automation','PUT',payload());if(!isCurrent())return;closeEditor({discard:true,force:true});status.textContent='Programmation enregistrée.';await reload();}catch(error){feedback.textContent=error.message;}finally{session.busy=false;save.disabled=cancel.disabled=show.disabled=false;}};
+ }
  function edit(job,host,session){
   const fresh=!job,config=job?.config||{frequency:'monthly',startDate:new Date().toLocaleDateString('en-CA',{timeZone:'Europe/Paris'}),time:'08:00',monthEnd:false,text:'',priority:'normal',canArchive:true,audience:{mode:'users',userIds:[],serviceIds:[]}};
   const form=el('form','','news-automation-form'),heading=el('h4',fresh?'Nouvelle programmation':job.name),name=el('input'),enabled=el('input'),frequency=el('select'),start=el('input'),time=el('input'),end=el('input'),audience=el('select'),people=el('fieldset'),services=el('fieldset'),text=el('textarea'),priority=el('select'),archive=el('input'),feedback=el('p','','status-line'),preview=el('pre','','news-automation-preview');

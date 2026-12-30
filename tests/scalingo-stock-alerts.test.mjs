@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {mergeStockObservations,recordStockCheck,stockAlertMessage,validStockEan} from '../scripts/scalingo-stock-alerts.mjs';
+import {defaultStockAutomation,stockAutomationKey,validateStockAutomation} from '../scripts/scalingo-stock-automation.mjs';
 
 const ean='1234567890128',addedAt='2026-12-30T12:00:00.000Z';
 const item={label:'Produit fictif',addedAt};
@@ -54,7 +55,7 @@ test('both suppliers group into one priority message with EAN and Paris check ti
 });
 
 function fakeDb(){
- const state={value:JSON.stringify(item),messages:[],recipients:[],failRecipients:false,users:[
+ const state={value:JSON.stringify(item),automation:defaultStockAutomation(),runtime:addedAt,messages:[],recipients:[],failRecipients:false,users:[
   {id:1,active:true,role:'admin',eligible:true,rights:[]},
   {id:2,active:true,role:'employee',eligible:true,rights:[]},
   {id:3,active:true,role:'employee',eligible:true,rights:['STOCKS EN TENSION']},
@@ -71,9 +72,11 @@ function fakeDb(){
    }
    if(sql==='COMMIT'){unlock();return {rows:[]};}
    if(sql==='ROLLBACK'){Object.assign(state,snapshot);unlock();return {rows:[]};}
+   if(sql.startsWith('SELECT value FROM settings')&&params[0]===stockAutomationKey)return {rows:[{value:JSON.stringify(state.automation)}]};
+   if(sql.startsWith('SELECT value FROM settings')&&params[0]==='scalingo_automations_started_at')return {rows:[{value:state.runtime}]};
    if(sql.startsWith('SELECT value FROM settings')){assert.match(sql,/FOR UPDATE/);assert.equal(params[0],'stock-watch:ean:'+ean);return {rows:state.value===null?[]:[{value:state.value}]};}
    if(sql.startsWith('SELECT id,email,role,active,directory_key'))return {rows:state.users};
-   if(sql.startsWith('INSERT INTO team_messages(')){const id=state.messages.length+1;state.messages.push({id,title:params[0],text:params[1],priority:params[2]});return {rows:[{id}]};}
+   if(sql.startsWith('INSERT INTO team_messages(')){const id=state.messages.length+1;state.messages.push({id,title:params[0],text:params[1],priority:params[2],canArchive:params[3]});return {rows:[{id}]};}
    if(sql.startsWith('INSERT INTO team_message_recipients(')){
     if(state.failRecipients)throw new Error('recipient insertion failed');
     state.recipients.push(...params[1].map(user_id=>({message_id:params[0],user_id})));return {rows:params[1].map(user_id=>({user_id}))};
@@ -124,4 +127,26 @@ test('empty eligible group does not consume an availability alert',async()=>{
  await assert.rejects(check(db,{ocp:observation('available',10)},10,{allowRecipient:()=>false}),/No eligible live recipients/);
  assert.equal(state.value,JSON.stringify(item));assert.equal(state.messages.length,0);
  assert((await check(db,{ocp:observation('available',20)},20)).alertSent);
+});
+
+test('event settings suppress alerts when paused; custom text/priority/archive and no catch-up on resume',async()=>{
+ const {db,state}=fakeDb();
+ state.automation={...state.automation,enabled:false};
+ assert.equal((await check(db,{ocp:observation('available',10)},10)).alertSent,false);
+ state.automation={...state.automation,enabled:true,config:{...state.automation.config,text:'Réapprovisionnement {ean} chez {grossistes}',priority:'normal',canArchive:false}};
+ assert.equal((await check(db,{ocp:observation('available',20)},20)).alertSent,false);
+ await check(db,{ocp:observation('unavailable',30)},30);
+ assert((await check(db,{ocp:observation('available',40)},40)).alertSent);
+ assert.equal(state.messages.length,1);assert.match(state.messages[0].text,/Réapprovisionnement/);assert.equal(state.messages[0].priority,'normal');assert.equal(state.messages[0].canArchive,false);
+ state.runtime='';
+ await check(db,{ocp:observation('unavailable',50)},50);
+ assert.equal((await check(db,{ocp:observation('available',60)},60)).alertSent,false);
+ assert.equal(state.messages.length,1);
+});
+test('event settings cannot be converted into a timed or broadcast-empty message',()=>{
+ const job=defaultStockAutomation();
+ assert.equal(validateStockAutomation(job).config.frequency,'event');
+ assert.throws(()=>validateStockAutomation({...job,config:{...job.config,frequency:'daily'}}));
+ assert.throws(()=>validateStockAutomation({...job,config:{...job.config,text:'Bonjour'}}));
+ assert.throws(()=>validateStockAutomation({...job,config:{...job.config,text:'{ean} {grossistes} {secret}'}}));
 });

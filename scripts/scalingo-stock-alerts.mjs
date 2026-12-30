@@ -1,3 +1,4 @@
+import {defaultStockAutomation,readStockAutomation,renderStockTemplate} from './scalingo-stock-automation.mjs';
 // Server-side availability event handler. No credential, supplier endpoint or
 // observation is embedded here. Only a trusted read-only supplier connector
 // may call recordStockCheck after checking the exact requested EAN.
@@ -40,7 +41,7 @@ export function mergeStockObservations(item,ean,observations,{now=new Date()}={}
  return {changed,item:{...item,stockObservations:state},newlyAvailable};
 }
 
-export function stockAlertMessage(ean,label,newlyAvailable){
+export function stockAlertMessage(ean,label,newlyAvailable,automation=defaultStockAutomation()){
  if(!validStockEan(ean)||!Array.isArray(newlyAvailable)||!newlyAvailable.length)throw new TypeError('Invalid stock alert');
  const product=shorten(cleanText(label)||ean,150);
  const clock=new Intl.DateTimeFormat('fr-FR',{timeZone:'Europe/Paris',dateStyle:'short',timeStyle:'short'});
@@ -48,9 +49,9 @@ export function stockAlertMessage(ean,label,newlyAvailable){
   if(!Object.hasOwn(supplyNames,supplier)||!iso(checkedAt))throw new TypeError('Invalid supplier result');
   return supplyNames[supplier]+' ('+clock.format(new Date(checkedAt))+')';
  }).join(' ; ');
- return {title:shorten('Retour en stock : '+product,120),
-  text:'Médicament : '+product+'\nEAN/CIP : '+ean+'\nDisponibilité détectée : '+detected+'.\nLe stock peut évoluer : vérifiez la disponibilité avant de commander.',
-  priority:'important'};
+ const variables={produit:product,ean,grossistes:detected,heure_controle:clock.format(new Date(newlyAvailable.map(x=>x.checkedAt).sort().at(-1)))};
+ const text=shorten(renderStockTemplate(automation.config.text,variables),500);
+ return {title:shorten(automation.name+' : '+product,120),text,priority:automation.config.priority,canArchive:automation.config.canArchive};
 }
 
 // The settings row is the watch-list record. Its timestamp identifies the
@@ -76,19 +77,23 @@ export async function recordStockCheck(db,{ean,expectedAddedAt,observations,allo
   }
   let recipientCount=0,messageId=null;
   if(result.newlyAvailable.length){
+   const automation=await readStockAutomation(client);
+   const runtime=(await client.query('SELECT value FROM settings WHERE key=$1',['scalingo_automations_started_at'])).rows[0]?.value;
+   if(automation.enabled&&runtime&&Number.isFinite(Date.parse(runtime))){
    // Use the same live-directory eligibility predicate as the Scalingo
    // production message automations. Never infer recipients from the stock
    // tile's permissions or include disabled/legacy/test accounts by default.
    const users=(await client.query('SELECT id,email,role,active,directory_key,first_name,last_name FROM users WHERE active=TRUE ORDER BY id FOR SHARE')).rows;
    const targets=[...new Set(users.filter(user=>user.active===true&&allowRecipient(user)).map(user=>user.id))];
    if(!targets.length)throw new Error('No eligible live recipients; stock check must be retried');
-   const message=stockAlertMessage(ean,item.label,result.newlyAvailable);
+   const message=stockAlertMessage(ean,item.label,result.newlyAvailable,automation);
    const inserted=(await client.query(`INSERT INTO team_messages(sender_name,title,text,priority,can_archive)
-    VALUES('Portail+',$1,$2,$3,TRUE) RETURNING id`,[message.title,message.text,message.priority])).rows[0];
+    VALUES('Portail+',$1,$2,$3,$4) RETURNING id`,[message.title,message.text,message.priority,message.canArchive])).rows[0];
    messageId=inserted.id;
    const recipients=(await client.query('INSERT INTO team_message_recipients(message_id,user_id) SELECT $1,id FROM users WHERE active=TRUE AND id=ANY($2::int[]) RETURNING user_id',[messageId,targets])).rows;
    recipientCount=recipients.length;
    if(recipientCount!==targets.length)throw new Error('Recipient list changed during stock alert');
+   }
   }
   await client.query('UPDATE settings SET value=$2 WHERE key=$1',[key,JSON.stringify(result.item)]);
   await client.query('COMMIT');

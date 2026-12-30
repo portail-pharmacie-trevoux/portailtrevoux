@@ -249,7 +249,7 @@ function openPassword(){q('#password-form').reset();q('#password-error').textCon
 q('#password-dialog').addEventListener('cancel',e=>{if(session?.user.mustChange)e.preventDefault();});
 q('#password-cancel').onclick=()=>q('#password-dialog').close();
 q('#password-form').onsubmit=async e=>{e.preventDefault();if(q('#new-password').value!==q('#confirm-password').value){q('#password-error').textContent='Les nouveaux mots de passe ne correspondent pas.';return;}const btn=e.submitter;btn.disabled=true;try{session=await api('/api/password','POST',{currentPassword:q('#current-password').value,password:q('#new-password').value});q('#password-form').reset();q('#password-dialog').close();showHome();}catch(e){q('#password-error').textContent=e.message;}finally{btn.disabled=false;}};
-function displayUniverse(name){const titles={"Outils d'aide au merchandising":"Merchandising","Outils d'aide à la démarche qualité":"Démarche qualité","Outils d'aide aux commandes":"Commandes"};if(titles[name])return titles[name];return name==='Formations'?'Documents de référence':name==='Actualités'?'Messagerie':name==='Outils de calculs rapides'?"Outils d’aide au calcul":name;}
+function displayUniverse(name){const titles={'STOCKS EN TENSION':'PRODUITS EN TENSION',"Outils d'aide au merchandising":"Merchandising","Outils d'aide à la démarche qualité":"Démarche qualité","Outils d'aide aux commandes":"Commandes"};if(titles[name])return titles[name];return name==='Formations'?'Documents de référence':name==='Actualités'?'Messagerie':name==='Outils de calculs rapides'?"Outils d’aide au calcul":name;}
 const descriptions={'Outils de calculs rapides':'Les calculs utiles au quotidien.','Fun':'La sélection musicale de l’équipe pour l’espace de vente.','Passerelle groupement':'Accès direct Pharmascope.','Collaborateurs':'L’annuaire de l’équipe et votre accès personnel aux bulletins de paie.','Emplois du temps':'Les horaires de votre équipe.','Agenda':'Votre agenda équipe, synchronisé avec Google.','Procédures':'Les consignes et documents de référence.','Laboratoires':'Les contacts et ressources de vos partenaires.','Challenges':'Les objectifs et défis collectifs de la pharmacie.','Actualités':'échanges internes & informations','Formations':'Documents de référence, formations et supports à imprimer.','Contacts utiles':'Les coordonnées utiles au quotidien.','Ressources humaines':'Les documents internes de la pharmacie et leur signature en ligne.'};
 descriptions["Outils d'aide aux commandes"]='commandes programmées';descriptions["Outils d’aide au merchandising"]='';descriptions["Outils d'aide au merchandising"]='Organisation de l’espace de vente.';
 descriptions["Outils d'aide à la démarche qualité"]="Suivi et amélioration des pratiques.";
@@ -327,8 +327,12 @@ async function openUniverse(name,{menuRoot=false}={}){
     q('#content').replaceChildren(status);
     const isCurrent=()=>request===universeViewRequest&&currentUniverse===name&&status.isConnected&&!!session;
     try{
-      await api('/api/universes/'+encodeURIComponent(name));
-      if(isCurrent())status.textContent='Module de suivi OCP et CERP Astera en cours de préparation.';
+      const {renderStockWatch}=await import('/stock-watch.js?v=20261230-products');
+      if(isCurrent()){
+        const view=node('section');
+        q('#content').replaceChildren(view);
+        await renderStockWatch({container:view,api,isAdmin:session.user.role==='admin',isCurrent:()=>request===universeViewRequest&&currentUniverse===name&&view.isConnected&&!!session});
+      }
     }catch(error){if(isCurrent())status.textContent=error.message;}
     return;
   }

@@ -1,0 +1,15 @@
+.stock-watch-controls{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:end;gap:14px}
+.stock-watch-add{display:flex;align-items:end;flex-wrap:wrap;gap:12px}
+.stock-watch-add[hidden]{display:none}
+.stock-watch-add label,.stock-watch-supplier label{display:grid;gap:6px}
+.stock-watch-add input,.stock-watch-supplier input{padding:10px 12px;border:1px solid #ccd3de;border-radius:9px;font:inherit;max-width:100%;box-sizing:border-box}
+.stock-watch-table{overflow-x:auto;margin-top:12px}
+.stock-watch-table table{min-width:540px;width:100%;border-collapse:collapse}
+.stock-watch-table :is(td,th){padding:12px 9px;border-bottom:1px solid #dfe5ec;text-align:left;overflow-wrap:anywhere}
+.stock-watch-status{color:#5d6674;background:#f0f2f5;border:1px solid #dce1e8;padding:4px 8px;border-radius:8px;white-space:nowrap;font-size:.88rem}
+.stock-watch-status.available{color:#136c38;background:#e8f7ed;border-color:#a6d9ba}
+.stock-watch-status.unavailable{color:#a62332;background:#fff0f1;border-color:#edb1b8}
+.stock-watch-summary{color:#56647a;margin:14px 0 0}
+#detail .stock-watch-admin-button{background:#654298;color:#fff;border-color:#654298;font-weight:650}
+.stock-watch-supplier{display:grid;gap:8px;border:1px solid #e1dbea;border-radius:12px;padding:14px;margin-top:14px}
+.stock-watch-supplier h3,.stock-watch-supplier p{margin:0}

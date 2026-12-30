@@ -209,6 +209,7 @@ test('Rights matrix labels match every published Scalingo tile without changing 
  assert.equal(tiles.length,15);
  assert.equal(tiles.at(-2)[1],'Fun');
  assert.equal(tiles.at(-1)[1],'STOCKS EN TENSION');
+ assert.equal(tiles.at(-1)[2],'PRODUITS EN TENSION');
  const css=await readFile(new URL('../public/bento-menu.css',import.meta.url),'utf8');
  assert.match(css,/"fun stock-tension \. \. \."/);
  const {canAccess,canModify}=await import('../security.mjs');
