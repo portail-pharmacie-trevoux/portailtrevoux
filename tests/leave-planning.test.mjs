@@ -14,7 +14,7 @@ function fixture(){let state={request:structuredClone(request),weeks:{[week]:{we
  if(sql.startsWith('INSERT INTO leave_schedule_changes')){const [request_id,day,week,...json]=a;state.changes.push({request_id,day,week,...Object.fromEntries(['draft_before','draft_after','published_before','published_after'].map((k,i)=>[k,JSON.parse(json[i])]))});return{rows:[]};}
  if(sql.startsWith('SELECT leave_schedule_changes.*,leave_schedule_changes.day::text AS day_key,leave_schedule_changes.week::text AS week_key FROM leave_schedule_changes'))return{rows:structuredClone(state.changes).map(row=>({...row,day_key:row.day,week_key:row.week}))};
  if(sql.startsWith('UPDATE schedule_weeks')){const row=state.weeks[a[0]];row.draft=JSON.parse(a[1]);row.published=JSON.parse(a[2]);if(row.published_revision===row.revision)row.published_revision++;row.revision++;return{rows:[]};}
- if(sql.startsWith('UPDATE leave_requests SET status=$2')){Object.assign(state.request,{status:a[1],revision:state.request.revision+1,planning_applied:a[5]});return{rows:[structuredClone(state.request)]};}
+ if(sql.startsWith('UPDATE leave_requests SET status=$2')){Object.assign(state.request,{status:a[1],revision:state.request.revision+1,reviewed_by:a[3],planning_applied:a[5]});return{rows:[structuredClone(state.request)]};}
  if(sql.startsWith("UPDATE leave_requests SET status='cancelled'")){state.request.status='cancelled';state.request.revision++;return{rows:[structuredClone(state.request)]};}
  if(sql.startsWith('INSERT INTO team_messages')){const id=state.messages.length+1;state.messages.push({id,text:a[2]});return{rows:[{id}]};}
  if(sql.startsWith('INSERT INTO team_message_recipients')){if(failDelivery)throw Error('Delivery failure');state.deliveries.push(a);return{rows:[]};}throw Error(sql);
@@ -26,3 +26,22 @@ test('Cancellation never overwrites later shift edits; allows cancellation after
 test('RTT removed; complete event/family catalogue accepted without automatic entitlement assumptions',()=>{assert.equal(leaveTypes.includes('RTT'),false);for(const type of ['Mariage du salarié','Congé pour enfant handicapé','Congé de deuil d’un enfant ou d’une personne de moins de 25 ans à charge','Journée défense et citoyenneté','Congé parental d’éducation'])assert.equal(validateLeave({leaveType:type,startDate:week,endDate:week,startPart:'full',endPart:'full',comment:''}).leaveType,type);assert.throws(()=>validateLeave({leaveType:'RTT',startDate:week,endDate:week,startPart:'full',endPart:'full',comment:''}));});
 
 test('Cross-week leave commits and restores every affected week; approved overlaps are rejected',async()=>{const f=fixture();f.state.request.start_date='2026-10-18';f.state.request.end_date=week;const p=await previewLeave(f.db,1,actor,'13:30');assert.deepEqual(Object.keys(p.weekRevisions),['2026-10-12','2026-10-19']);await reviewLeave(f.db,1,{revision:1,status:'approved',note:'',weekRevisions:p.weekRevisions},actor);assert.equal(f.state.weeks['2026-10-12'].draft['1:2026-10-18'].kind,'conge');await cancelApprovedLeave(f.db,1,{revision:2},actor);assert.equal(f.state.weeks['2026-10-12'].draft['1:2026-10-18'],undefined);const other=fixture();other.state.others=[{...request,id:2,status:'approved'}];const preview=await previewLeave(other.db,1,actor,'13:30');await assert.rejects(()=>reviewLeave(other.db,1,{revision:1,status:'approved',note:'',weekRevisions:preview.weekRevisions},actor),e=>e.status===409);assert.equal(other.state.request.status,'pending');assert.equal(other.state.messages.length,0);});
+test('An administrator can preview and approve their own leave, with audit, real planning changes and private notification',async()=>{
+ const f=fixture(),self={id:1,name:'Admin fixture',role:'admin'};
+ const preview=await previewLeave(f.db,1,self,'13:30');
+ assert.equal(preview.days.length,2);
+ const body={revision:1,status:'approved',note:'Validation personnelle',weekRevisions:preview.weekRevisions};
+ await reviewLeave(f.db,1,body,self);
+ assert.equal(f.state.request.status,'approved');assert.equal(f.state.request.reviewed_by,self.id);
+ assert.equal(f.state.request.planning_applied,true);
+ assert.equal(f.state.weeks[week].draft['1:'+week].kind,'conge');
+ assert.equal(f.state.weeks[week].published['1:'+week].kind,'conge');
+ assert.deepEqual(f.state.deliveries,[[1,self.id]]);
+ await assert.rejects(()=>reviewLeave(f.db,1,body,self),e=>e.status===409);
+});
+test('Non-admin cannot preview or approve their own leave even through direct service calls',async()=>{
+ const f=fixture(),self={id:1,name:'Employee fixture',role:'employee'};
+ await assert.rejects(()=>previewLeave(f.db,1,self,'13:30'),e=>e.status===403);
+ await assert.rejects(()=>reviewLeave(f.db,1,{revision:1,status:'approved',note:'',weekRevisions:{[week]:3}},self),e=>e.status===403);
+ assert.equal(f.state.request.status,'pending');assert.equal(f.state.messages.length,0);
+});
