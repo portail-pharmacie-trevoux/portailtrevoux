@@ -793,3 +793,10 @@ dialog.news-compose-dialog>form{padding-top:12px}
 .quality-snapshot-score{margin-top:auto;color:#12695c;font-size:1.75rem;line-height:1.15}
 .quality-snapshot-meter{width:100%;height:12px;margin:6px 0;accent-color:#19776a}
 .quality-snapshot-reference{margin:0;color:#465f5c;font-size:.75rem}
+
+/* Read-only weekly hours comparison, below the existing total. */
+.schedule-week-comparison-select{display:block;width:100%;max-width:120px;margin:6px 0 0;padding:4px 3px;border:1px solid #c6d1d6;border-radius:6px;background:#fff;color:#152f3a;font:inherit;font-weight:400}
+.schedule-week-comparison{border-top:1px solid #dee5e9;padding-top:5px;margin-top:6px;line-height:1.35}
+.schedule-week-comparison[data-difference=negative]>span{color:#a72438}
+.schedule-week-comparison[data-difference=positive]>span{color:#16705b}
+.schedule-week-comparison[data-difference=zero]>span{color:#425b66}

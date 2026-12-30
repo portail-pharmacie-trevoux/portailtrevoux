@@ -1,6 +1,8 @@
 import {mountWeekImport} from './schedule-week-import.js?v=1';
 import {renderScheduleDay,mealIcon} from './schedule-day.js?v=20261223-week-meals';
 import {showScheduleMenu,mountSchedulePosts} from './schedule-tools.js?v=20261201-planning';
+import {workMinutes} from './schedule-model.js';
+import {mountWeeklyComparison,formatWeeklyHours} from './schedule-week-comparison.js?v=1';
 
 const localDate = new Intl.DateTimeFormat('en-CA', {
   timeZone:'Europe/Paris', year:'numeric', month:'2-digit', day:'2-digit'
@@ -94,6 +96,7 @@ export function mountScheduleReview(panels,{api,user,root,editScheduleDay,paintS
   ];
   let weekSaving=false;
   let movingPerson=false;
+  const comparisonByWeek=new Map();
   function personOrderControls(person,people,status){
     const controls=element('span','','schedule-order-controls');
     if(user.role!=='admin'||root.dataset.scheduleScope!=='team')return controls;
@@ -268,8 +271,7 @@ export function mountScheduleReview(panels,{api,user,root,editScheduleDay,paintS
           if(data.people.length)body.replaceChildren();
           const entries=new Map(data.entries.map(entry=>[entry.userId+':'+entry.day,entry]));
           const postById=new Map(posts.map(post=>[post.id,post]));
-          const minutes=time=>{const [hour,minute]=time.split(':').map(Number);return hour*60+minute;};
-          const hours=value=>Math.floor(value/60)+' h'+(value%60?' '+String(value%60).padStart(2,'0'):'');
+          const hours=formatWeeklyHours,comparisonRows=[];
           for(const person of data.people){
             const row=body.insertRow(),name=element('th',person.name);
             name.scope='row';name.append(personOrderControls(person,data.people,status));row.append(name);
@@ -286,11 +288,11 @@ export function mountScheduleReview(panels,{api,user,root,editScheduleDay,paintS
                   if(post&&kind==='travail')paintSchedulePost(item,post.color);
                   if(entry.comments?.[index]){item.title=entry.comments[index];item.tabIndex=0;}
                   slots.append(item);
-                  if(['travail','formation','ecole_cfa','reunion'].includes(kind))total+=minutes(end)-minutes(start);
                 }
                 for(const item of entry.durations||[])slots.append(element('span',(scheduleLabels[item.kind]||item.kind)+' · '+hours(item.minutes),'schedule-slot '+item.kind));
               }else slots.append(element('span','—'));
               cell.append(slots);
+              total+=workMinutes(entry);
               if(entry?.mealTicket)tickets++;
               if(editable){
                 const label=element('label','','schedule-meal-ticket'),check=element('input');
@@ -307,7 +309,12 @@ export function mountScheduleReview(panels,{api,user,root,editScheduleDay,paintS
             }
             const totalCell=row.insertCell();totalCell.className='schedule-total';
             totalCell.append(element('span',hours(total)),element('small',tickets+' ticket'+(tickets>1?'s':'')));
+            comparisonRows.push({cell:totalCell,userId:person.id,total});
           }
+          if(user.role==='admin')mountWeeklyComparison({
+            header:grid.tHead.rows[0].cells[8],rows:comparisonRows,templates,api,isCurrent:current,
+            selectedId:comparisonByWeek.get(week),onSelection:id=>comparisonByWeek.set(week,id)
+          });
           output.append(grid);
         }catch(error){if(current())status.textContent=error.message;}
       } else {

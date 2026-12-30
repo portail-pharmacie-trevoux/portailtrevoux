@@ -52,7 +52,7 @@ test('routes require authentication, changed password and CSRF; no mutation endp
  assert.equal((await fetch(base+'/summary',{method:'DELETE',headers:{'x-user':'yes'}})).status,404);assert.equal(count,2);
 });
 test('Bento entrypoint loads assistant stylesheet and versioned app without adding a tile',()=>{
- const home=scalingoHomepage({bento:true});assert.match(home,/chuck-assistant\.css/);assert.match(home,/app\.js\?v=20261230-quality-directory/);assert.doesNotMatch(home,/data-universe="Chuck/);
+ const home=scalingoHomepage({bento:true});assert.match(home,/chuck-assistant\.css/);assert.match(home,/app\.js\?v=20261230-week-comparison/);assert.doesNotMatch(home,/data-universe="Chuck/);
 });
 
 test('staffing accepts thresholds from the free question without numeric controls',()=>{assert.deepEqual(staffingTargets({question:'Analyse des effectifs, 5 personnes au comptoir et 1 pharmacien au comptoir'}),{counterTarget:5,pharmacistTarget:1}); assert.deepEqual(staffingTargets({question:'Analyse des effectifs'}),{counterTarget:null,pharmacistTarget:null});assert.equal(staffingTargets({question:'99 personnes au comptoir'}).counterTarget,null);});

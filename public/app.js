@@ -342,7 +342,7 @@ async function openUniverse(name,{menuRoot=false}={}){
     const request=++universeViewRequest;
     currentUniverse=name;
     try{
-      const {renderModuleReview}=await import('/module-review.js?v=20261230-quality-directory');
+      const {renderModuleReview}=await import('/module-review.js?v=20261230-week-comparison');
       if(request!==universeViewRequest||currentUniverse!==name||!session||!renderModuleReview(q('#content'),name,{api,user:session.user,editScheduleDay,paintSchedulePost,scheduleLabels,features:session.features}))return;
       portalNavigation?.setUniverse(name);
       q('#home').classList.add('hidden');
