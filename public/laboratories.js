@@ -3,6 +3,27 @@ import {whatsappNumber} from './whatsapp.js';
 const node=(tag,text='',cls='')=>{const n=document.createElement(tag);n.textContent=text;n.className=cls;return n;};
 const button=(text,action,cls='btn')=>{const b=node('button',text,cls);b.type='button';b.onclick=action;return b;};
 const fields=[['conditions','Conditions commerciales','textarea',4000],['franco','Franco : montant et conditions','textarea',1000],['commercialName','Nom et prénom du commercial','text',160],['commercialEmail','E-mail du commercial','email',254],['commercialPhone','Téléphone du commercial','tel',50],['labAddress','Adresse du laboratoire','textarea',500],['labPhone','Téléphone du laboratoire','tel',50],['labEmail','E-mail du laboratoire','email',254],['labWebsite','Site internet du laboratoire','url',500],['orderEmail','E-mail du service commandes','email',254],['customerNumber','Numéro de compte client','text',100],['notes','Informations complémentaires','textarea',4000]];
+const logoImportKey=value=>String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'');
+export function planLaboratoryLogoImport(files,labs){
+ const groups=new Map(),entries=[];
+ for(const file of files){
+  const key=logoImportKey(file.name.replace(/\.(png|jpe?g|webp)$/i,'').replace(/^\d{2,3}[-_ ]+/,''));
+  const entry={file,key,lab:null,reason:''};entries.push(entry);
+  if(!/\.(png|jpe?g|webp)$/i.test(file.name)||!file.size||file.size>2*1024*1024){entry.reason='Format ou taille invalide (2 Mo maximum).';continue;}
+  const group=groups.get(key)||[];group.push(entry);groups.set(key,group);
+ }
+ for(const [key,group] of groups){
+  const matches=labs.filter(l=>logoImportKey(l.name)===key);
+  for(const entry of group){
+   if(!key||matches.length!==1){entry.reason=matches.length>1?'Plusieurs fiches correspondent.':'Aucune fiche correspondante.';continue;}
+   entry.lab=matches[0];
+   if(group.length!==1){entry.reason='Plusieurs fichiers pour la même fiche.';continue;}
+   if(entry.lab.logoVersion)entry.reason='Logo déjà présent : conservé.';
+  }
+ }
+ return entries;
+}
+const readLogoFile=file=>new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result.split(',')[1]);reader.onerror=()=>reject(Error('Impossible de lire le fichier.'));reader.readAsDataURL(file);});
 export async function renderLaboratories({container,api,enableImport=false,canEdit=true,canSendEmail=true,isCurrent=()=>true,now=()=>new Date()}){
  let [labs,people]=await Promise.all([api('/api/laboratories'),api('/api/laboratories/responsibles')]);if(!isCurrent())return;
  const status=node('p','','status-line');status.setAttribute('role','status');let query='';
@@ -37,8 +58,55 @@ export async function renderLaboratories({container,api,enableImport=false,canEd
   form.append(node('p','Utilisez le format de l’export Laboratoires (.xlsx, 100 fiches maximum). Les fiches existantes seront ignorées. Les documents joints sont exclus.'),label,submit,feedback);
   section.append(node('summary','Import d’un fichier Excel'),form);
   dialog.append(header,section);container.append(dialog);
-  let imported=false;
+  let imported=false,logoBusy=false;
+  if(canEdit){
+   const logos=node('details'),logoForm=node('form'),logoFile=node('input'),logoLabel=node('label','Sélectionner les fichiers PNG, JPEG ou WebP '),logoPreview=node('div'),logoStatus=node('p','','status-line'),logoSubmit=node('button','Importer les logos manquants','btn primary');
+   logoFile.type='file';logoFile.multiple=true;logoFile.accept='.png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp';logoFile.required=true;logoLabel.append(logoFile);logoSubmit.type='submit';logoSubmit.disabled=true;logoStatus.setAttribute('role','status');
+   logoForm.append(node('p','Sélectionnez plusieurs logos, nommés comme les fiches (avec ou sans préfixe numérique). Les logos déjà présents, les noms ambigus et les fichiers sans fiche correspondante sont ignorés. Seul le logo est modifié.'),logoLabel,logoPreview,logoSubmit,logoStatus);
+   logos.append(node('summary','Import groupé des logos'),logoForm);dialog.append(logos);
+   let preview=[];
+   const refreshPreview=()=>{
+    preview=planLaboratoryLogoImport(Array.from(logoFile.files||[]),labs);
+    logoPreview.replaceChildren();
+    const eligible=preview.filter(e=>!e.reason);
+    if(preview.length){
+     logoPreview.append(node('p',eligible.length+' logo(s) à importer, '+(preview.length-eligible.length)+' fichier(s) ignoré(s).'));
+     const list=node('ul');list.style.maxHeight='14rem';list.style.overflowY='auto';
+     for(const e of preview)list.append(node('li',e.file.name+' → '+(e.lab?.name||'')+(e.reason?' — '+e.reason:'')));
+     logoPreview.append(list);
+    }
+    logoSubmit.disabled=logoBusy||eligible.length===0;
+   };
+   logoFile.onchange=()=>{logoStatus.textContent='';refreshPreview();};
+   logoForm.onsubmit=async event=>{
+    event.preventDefault();if(logoBusy||logoSubmit.disabled||submit.disabled)return;
+    const approved=preview.filter(e=>!e.reason);
+    logoBusy=true;logoSubmit.disabled=logoFile.disabled=close.disabled=submit.disabled=file.disabled=true;
+    let done=0,skipped=0;const failures=[];
+    try{
+     const fresh=await api('/api/laboratories');if(!isCurrent())return;labs=fresh;
+     const current=planLaboratoryLogoImport(approved.map(e=>e.file),fresh),approvedIds=new Map(approved.map(e=>[e.file,e.lab.id]));
+     for(let i=0;i<current.length;i++){
+      if(!isCurrent())break;
+      const e=current[i];logoStatus.textContent='Import '+(i+1)+' / '+current.length+' : '+(e.lab?.name||e.file.name);
+      if(e.reason||e.lab?.id!==approvedIds.get(e.file)){skipped++;continue;}
+      try{
+       const fileData=await readLogoFile(e.file);
+       if(!isCurrent())break;
+       await api('/api/laboratories/'+e.lab.id+'/logo','POST',{fileData,revision:e.lab.revision});
+       done++;imported=true;
+      }catch(error){failures.push((e.lab?.name||e.file.name)+' : '+error.message);}
+     }
+     if(!isCurrent())return;
+     logoStatus.textContent=done+' logo(s) importé(s), '+skipped+' ignoré(s), '+failures.length+' échec(s). '+failures.join(' ; ');
+     status.textContent=logoStatus.textContent;
+     labs=await api('/api/laboratories');if(isCurrent())refreshPreview();
+    }catch(error){if(isCurrent())logoStatus.textContent=done+' logo(s) importé(s). '+error.message;}
+    finally{logoBusy=false;logoFile.disabled=close.disabled=submit.disabled=file.disabled=false;if(isCurrent())refreshPreview();}
+   };
+  }
   dialog.addEventListener('close',async()=>{
+
    dialog.remove();
    if(!imported||!isCurrent())return;
    try{labs=await api('/api/laboratories');if(isCurrent()){query='';directory();}}
@@ -47,6 +115,7 @@ export async function renderLaboratories({container,api,enableImport=false,canEd
   dialog.addEventListener('cancel',event=>{if(submit.disabled)event.preventDefault();});
   form.onsubmit=async event=>{
    event.preventDefault();
+   if(logoBusy||submit.disabled)return;
    const selected=file.files[0];
    if(!selected||!selected.size||selected.size>1024*1024||! /\.xlsx$/i.test(selected.name)){
     feedback.textContent='Choisissez un fichier .xlsx de 1 Mo maximum.';return;
