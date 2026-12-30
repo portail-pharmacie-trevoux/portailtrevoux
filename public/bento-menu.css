@@ -338,3 +338,19 @@
   #home .bento-menu .home-modules .economic {grid-area: economic}
   #home .bento-menu .home-modules .fun {grid-area: fun}
 }
+
+/* Actions par demande, du contrôle administratif jusqu'à l'emploi du temps. */
+.leave-flow-card{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px;padding:12px}
+.leave-flow-applied{grid-template-columns:auto minmax(0,1fr)}
+.leave-flow-details{min-width:0}
+.leave-flow-actions{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px}
+.leave-flow-icon{display:inline-flex;align-items:center;justify-content:center;width:40px;height:40px;border:1px solid currentColor;border-radius:10px;font:700 29px/1 system-ui,sans-serif;cursor:pointer;background:#fff}
+.leave-flow-icon.green{color:#16803c;background:#e8f7ed}
+.leave-flow-icon.red{color:#c52231;background:#fff0f1}
+.leave-flow-icon:hover:not(:disabled){filter:brightness(.94)}
+.leave-flow-icon:focus-visible{outline:3px solid #6b459d;outline-offset:2px}
+.leave-flow-icon:disabled{opacity:.55;cursor:wait}
+.leave-flow-refusal{grid-column:1/-1;display:grid;gap:8px;border-top:1px solid #eee;padding-top:10px}
+.leave-flow-refusal[hidden]{display:none}
+.leave-flow-refusal textarea{display:block;width:100%;margin-top:5px;box-sizing:border-box;resize:vertical}
+@media(max-width:760px){.leave-flow-icon{width:44px;height:44px}}

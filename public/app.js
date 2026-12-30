@@ -209,9 +209,9 @@ function showHome(){
     const user=session.user;
     const shortcut=button('Demande de congés',async()=>{
       try{
-        const tools=await import('/schedule-tools.js?v=20261230-self-leave');
+        const tools=await import('/schedule-tools.js?v=20261230-leave-flow');
         if(session?.user.id!==user.id||currentUniverse!==null||session.user.mustChange)return;
-        await tools.openLeaveRequests({api,user,dialogFactory:scheduleDialog});
+        await tools.openLeaveRequests({api,user,dialogFactory:scheduleDialog,separateLeavePlanning:session.features?.separateLeavePlanning===true});
       }catch(e){error(e);}
     },'btn primary');
     shortcut.id='personal-leave-shortcut';
@@ -342,8 +342,8 @@ async function openUniverse(name,{menuRoot=false}={}){
     const request=++universeViewRequest;
     currentUniverse=name;
     try{
-      const {renderModuleReview}=await import('/module-review.js?v=20261227-week-import');
-      if(request!==universeViewRequest||currentUniverse!==name||!session||!renderModuleReview(q('#content'),name,{api,user:session.user,editScheduleDay,paintSchedulePost,scheduleLabels}))return;
+      const {renderModuleReview}=await import('/module-review.js?v=20261230-leave-flow');
+      if(request!==universeViewRequest||currentUniverse!==name||!session||!renderModuleReview(q('#content'),name,{api,user:session.user,editScheduleDay,paintSchedulePost,scheduleLabels,features:session.features}))return;
       portalNavigation?.setUniverse(name);
       q('#home').classList.add('hidden');
       q('#detail').classList.remove('hidden');
@@ -1058,7 +1058,7 @@ async function renderSchedule(){
   if(!session)return;scheduleTemplatesView=false;const userId=session.user.id,request=++scheduleRequest;
   if(!scheduleDay)scheduleDay=parisDay();if(!scheduleWeek)scheduleWeek=mondayOf(scheduleDay);
   if(!scheduleScope)scheduleScope=schedulePreference()||(session.user.role==='admin'?'team':'mine');
-  const [data,posts,tools,templates,presence]=await Promise.all([api('/api/schedule?week='+scheduleWeek+'&scope='+scheduleScope),api('/api/schedule-posts'),import('/schedule-tools.js?v=20261230-self-leave'),session.user.role==='admin'?api('/api/schedule-templates'):Promise.resolve([]),scheduleView==='day'&&scheduleScope==='mine'?api('/api/schedule?week='+scheduleWeek+'&scope=team'):Promise.resolve(null)]);data.posts=posts;data.presenceEntries=presence?.entries||data.entries;data.presencePeople=presence?.people||data.people;
+  const [data,posts,tools,templates,presence]=await Promise.all([api('/api/schedule?week='+scheduleWeek+'&scope='+scheduleScope),api('/api/schedule-posts'),import('/schedule-tools.js?v=20261230-leave-flow'),session.user.role==='admin'?api('/api/schedule-templates'):Promise.resolve([]),scheduleView==='day'&&scheduleScope==='mine'?api('/api/schedule?week='+scheduleWeek+'&scope=team'):Promise.resolve(null)]);data.posts=posts;data.presenceEntries=presence?.entries||data.entries;data.presencePeople=presence?.people||data.people;
   if(currentUniverse!=='Emplois du temps'||session?.user.id!==userId||request!==scheduleRequest)return;
   scheduleData=data;const isAdmin=data.canEdit??(session.user.role==='admin'),content=q('#content');
   const root=node('div','','schedule'),toolbar=node('div','','schedule-toolbar schedule-navigation'),navigation=node('div','','schedule-date-navigation'),utilities=node('div','','schedule-user-actions'),adminPanel=node('details','','schedule-admin-panel admin-menu'),adminSummary=node('summary','Administration'),adminTools=node('div','','schedule-admin-tools');adminPanel.append(adminSummary,adminTools);
@@ -1072,7 +1072,7 @@ async function renderSchedule(){
     const b=button(label,async()=>{scheduleScope=value;try{localStorage.setItem('portail-plus:schedule-scope:'+session.user.id,value);}catch{}try{await renderSchedule();}catch(e){error(e);}},'btn small'+(scheduleScope===value?' primary':''));
     b.setAttribute('aria-pressed',String(scheduleScope===value));scope.append(b);
   });
-  toolbar.append(scope);utilities.append(button('Demander des congés',()=>void tools.openLeaveRequests({api,user:session.user,dialogFactory:scheduleDialog,onChanged:renderSchedule}),'btn primary'));if(session.user.role==='admin')adminTools.append(button('Semaines types',async()=>{scheduleTemplatesView=true;const module=await import('/schedule-templates.js');if(currentUniverse==='Emplois du temps'&&session?.user.id===userId)await module.renderScheduleTemplates({container:content,api,isCurrent:()=>scheduleTemplatesView&&currentUniverse==='Emplois du temps'&&session?.user.id===userId,onBack:()=>void renderSchedule(),editDay:editScheduleDay,labels:scheduleLabels,paintPost:paintSchedulePost});}),button('Demandes de congés de l’équipe',()=>void tools.openLeaveRequests({api,user:session.user,team:true,dialogFactory:scheduleDialog,onChanged:renderSchedule})),button('Paramétrer les postes',()=>void tools.openSchedulePosts({api,dialogFactory:scheduleDialog,onChanged:renderSchedule})));utilities.append(button('Imprimer',()=>window.print()));const heading=node('div','','schedule-controls');heading.append(toolbar,utilities);if(isAdmin)root.append(adminPanel);root.append(heading);
+  toolbar.append(scope);utilities.append(button('Demander des congés',()=>void tools.openLeaveRequests({api,user:session.user,dialogFactory:scheduleDialog,onChanged:renderSchedule,separateLeavePlanning:session.features?.separateLeavePlanning===true}),'btn primary'));if(session.user.role==='admin')adminTools.append(button('Semaines types',async()=>{scheduleTemplatesView=true;const module=await import('/schedule-templates.js');if(currentUniverse==='Emplois du temps'&&session?.user.id===userId)await module.renderScheduleTemplates({container:content,api,isCurrent:()=>scheduleTemplatesView&&currentUniverse==='Emplois du temps'&&session?.user.id===userId,onBack:()=>void renderSchedule(),editDay:editScheduleDay,labels:scheduleLabels,paintPost:paintSchedulePost});}),button('Demandes de congés de l’équipe',()=>void tools.openLeaveRequests({api,user:session.user,team:true,dialogFactory:scheduleDialog,onChanged:renderSchedule,separateLeavePlanning:session.features?.separateLeavePlanning===true})),button('Paramétrer les postes',()=>void tools.openSchedulePosts({api,dialogFactory:scheduleDialog,onChanged:renderSchedule})));utilities.append(button('Imprimer',()=>window.print()));const heading=node('div','','schedule-controls');heading.append(toolbar,utilities);if(isAdmin)root.append(adminPanel);root.append(heading);
   const title=node('h3',scheduleView==='day'?scheduleDate(scheduleDay,{weekday:'long',day:'numeric',month:'long',year:'numeric'})+' · 7 h 30 à 21 h 30':'Semaine '+scheduleWeekNumber(scheduleWeek)+' du '+scheduleDate(scheduleWeek,scheduleWeek.slice(0,7)===moveDay(scheduleWeek,6).slice(0,7)?{day:'numeric'}:{day:'numeric',month:'long',...(scheduleWeek.slice(0,4)!==moveDay(scheduleWeek,6).slice(0,4)?{year:'numeric'}:{})})+' au '+scheduleDate(moveDay(scheduleWeek,6),{day:'numeric',month:'long',year:'numeric'}),'schedule-week-title');
   const status=node('p',data.publishedAt?(isAdmin&&data.unpublishedChanges?'Brouillon modifié · la dernière version publiée reste visible pour l’équipe.':'Publié le '+new Date(data.publishedAt).toLocaleString('fr-FR',{timeZone:'Europe/Paris',dateStyle:'short',timeStyle:'short'})):(isAdmin?'Brouillon · cette semaine n’est pas encore publiée.':'Cette semaine n’a pas encore été publiée.'),'schedule-status '+(!data.publishedAt?'state-draft':isAdmin&&data.unpublishedChanges?'state-modified':'state-published'));
   status.prepend(node('strong',!data.publishedAt?'📝 BROUILLON · ':isAdmin&&data.unpublishedChanges?'✏️ MODIFIÉ DEPUIS LA PUBLICATION · ':'✓ PUBLIÉ · '));status.setAttribute('role','status');

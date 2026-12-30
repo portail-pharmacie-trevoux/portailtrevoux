@@ -216,7 +216,7 @@ export function renderModuleReview(container, universe, scheduleContext) {
           feedback.textContent='';
           try{
             const [{openLeaveRequests},directory]=await Promise.all([
-              import('/schedule-tools.js?v=20261204-delegated-leave'),scheduleContext.api('/api/users')
+              import('/schedule-tools.js?v=20261230-leave-flow'),scheduleContext.api('/api/users')
             ]);
             if(!create.isConnected)return;
             const collaborators=directory.filter(person=>person.active&&person.id!==scheduleContext.user.id)
@@ -224,7 +224,7 @@ export function renderModuleReview(container, universe, scheduleContext) {
               .sort((a,b)=>a.name.localeCompare(b.name,'fr'));
             if(!collaborators.length){feedback.textContent='Aucun autre collaborateur actif.';return;}
             submenu.closest('dialog')?.close();
-            await openLeaveRequests({api:scheduleContext.api,user:scheduleContext.user,collaborators,dialogFactory:title=>{
+            await openLeaveRequests({api:scheduleContext.api,user:scheduleContext.user,separateLeavePlanning:scheduleContext.features?.separateLeavePlanning===true,collaborators,dialogFactory:title=>{
               const dialog=element('dialog','','schedule-dialog');
               dialog.setAttribute('aria-label',title);
               dialog.append(element('h2',title));
@@ -270,7 +270,7 @@ export function renderModuleReview(container, universe, scheduleContext) {
     for(const [entry,field] of periodFields)field.hidden=entry!==active;
     if(universe==='Emplois du temps'&&active.name==='Congés et absences'&&!leaveMounted){
       leaveMounted=true;
-      void import('/leave-review-bento.js?v=20261204-delegated-leave').then(module=>module.mountLeaveReview(active.panel)).catch(()=>{
+      void import('/leave-review-bento.js?v=20261230-leave-flow').then(module=>module.mountLeaveReview(active.panel)).catch(()=>{
         leaveMounted=false;active.panel.append(element('p','Les demandes sont momentanément indisponibles.','status-line'));
       });
     }
@@ -295,9 +295,9 @@ export function renderModuleReview(container, universe, scheduleContext) {
     requestButton.onclick=async()=>{
       requestButton.disabled=true;leaveStatus.hidden=true;
       try{
-        const [{openLeaveRequests},session]=await Promise.all([import('/schedule-tools.js'),call('/api/me')]);
+        const [{openLeaveRequests},session]=await Promise.all([import('/schedule-tools.js?v=20261230-leave-flow'),call('/api/me')]);
         if(!root.isConnected)return;
-        await openLeaveRequests({user:session.user,api:(path,method,data)=>call(path,method,data,session.csrf),dialogFactory:title=>{
+        await openLeaveRequests({user:session.user,separateLeavePlanning:session.features?.separateLeavePlanning===true,onChanged:()=>{const entry=panels.find(p=>p.name==='Congés et absences');entry?.panel.dispatchEvent(new Event('leave-requests-refresh'));root.dispatchEvent(new Event('leave-planning-changed'));},api:(path,method,data)=>call(path,method,data,session.csrf),dialogFactory:title=>{
           const dialog=element('dialog','','schedule-dialog');dialog.setAttribute('aria-label',title);dialog.append(element('h2',title));
           document.body.append(dialog);dialog.addEventListener('close',()=>dialog.remove(),{once:true});return dialog;
         }});
@@ -326,7 +326,7 @@ export function renderModuleReview(container, universe, scheduleContext) {
     });
   }
   if (universe === 'Emplois du temps') {
-    void import('/schedule-review.js?v=20261227-week-import').then(({mountScheduleReview}) => {
+    void import('/schedule-review.js?v=20261230-leave-flow').then(({mountScheduleReview}) => {
       mountScheduleReview(panels,{...scheduleContext,root});
       for(const [name,fieldName] of [['Jour','Date'],['Semaine','Semaine'],['Mois','Mois']]){
         const entry=panels.find(panel=>panel.name===name);

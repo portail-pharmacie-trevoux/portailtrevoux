@@ -1,5 +1,5 @@
 import {leaveTypes} from './public/leave-types.js';
-import {previewLeave,reviewLeave,cancelApprovedLeave} from './leave-planning.mjs';
+import {previewLeave,reviewLeave,cancelApprovedLeave,previewLeaveIntegration,integrateApprovedLeave,removeLeaveIntegration} from './leave-planning.mjs';
 export {leaveTypes} from './public/leave-types.js';
 import {validDate} from './schedule.mjs';
 const invalid=message=>Object.assign(Error(message),{status:400});
@@ -16,7 +16,7 @@ export function validateLeave(body){
  if(typeof body.comment!=='string'||body.comment.length>1200)throw invalid('Commentaire limité à 1 200 caractères.');
  return {leaveType:body.leaveType,startDate:start,endDate:end,startPart:body.startPart,endPart:body.endPart,comment:body.comment.trim()};
 }
-export function registerScheduleTools({app,db,auth,ready,admin,csrf,canAccess,fail,personalLeaveForAll=false}){
+export function registerScheduleTools({app,db,auth,ready,admin,csrf,canAccess,fail,personalLeaveForAll=false,separateLeavePlanning=false}){
  const access=(req,res,next)=>canAccess(req.auth,'Emplois du temps')?next():next(fail(403,'Accès refusé.')),read=[auth,ready,access],write=[...read,csrf],adminWrite=[...write,admin];
  // Personal leave is independent of planning consultation in the Scalingo portal.
  const leaveRead=personalLeaveForAll?[auth,ready]:read,leaveWrite=[...leaveRead,csrf];
@@ -46,8 +46,13 @@ export function registerScheduleTools({app,db,auth,ready,admin,csrf,canAccess,fa
  });
  app.post('/api/leave-requests/:id/cancel',...leaveWrite,async(req,res)=>{const row=(await db.query("UPDATE leave_requests SET status='cancelled',revision=revision+1 WHERE id=$1 AND user_id=$2 AND revision=$3 AND status='pending' RETURNING id,status,revision",[id(req.params.id),req.auth.id,revision(req.body)])).rows[0];if(!row)throw fail(409,'La demande a changé ou ne peut plus être annulée.');res.json(row);});
  app.get('/api/leave-requests/:id/preview',...read,admin,async(req,res)=>res.json(await previewLeave(db,id(req.params.id),req.auth,req.query.boundary||'13:30')));
- app.post('/api/leave-requests/:id/review',...adminWrite,async(req,res)=>{if(!['approved','refused'].includes(req.body?.status)||typeof req.body.note!=='string'||req.body.note.length>1200)throw fail(400,'Décision invalide.');revision(req.body);res.json(await reviewLeave(db,id(req.params.id),req.body,req.auth));});
- app.post('/api/leave-requests/:id/cancel-approved',...adminWrite,async(req,res)=>{revision(req.body);res.json(await cancelApprovedLeave(db,id(req.params.id),req.body,req.auth));});
+ app.post('/api/leave-requests/:id/review',...adminWrite,async(req,res)=>{if(!['approved','refused'].includes(req.body?.status)||typeof req.body.note!=='string'||req.body.note.length>1200)throw fail(400,'Décision invalide.');revision(req.body);if(separateLeavePlanning&&Array.from(req.body.note.trim()).length>400)throw fail(400,'Limitez le commentaire à 400 caractères.');res.json(await reviewLeave(db,id(req.params.id),req.body,req.auth,{separatePlanning:separateLeavePlanning}));});
+ if(separateLeavePlanning){
+  app.get('/api/leave-requests/:id/integration-preview',...read,admin,async(req,res)=>res.json(await previewLeaveIntegration(db,id(req.params.id),req.auth,req.query.boundary||'13:30')));
+  app.post('/api/leave-requests/:id/integrate',...adminWrite,async(req,res)=>{revision(req.body);res.json(await integrateApprovedLeave(db,id(req.params.id),req.body,req.auth));});
+  app.post('/api/leave-requests/:id/remove-integration',...adminWrite,async(req,res)=>{revision(req.body);res.json(await removeLeaveIntegration(db,id(req.params.id),req.body,req.auth));});
+ }
+ app.post('/api/leave-requests/:id/cancel-approved',...adminWrite,async(req,res)=>{revision(req.body);res.json(separateLeavePlanning?await removeLeaveIntegration(db,id(req.params.id),req.body,req.auth,{cancelRequest:true}):await cancelApprovedLeave(db,id(req.params.id),req.body,req.auth));});
 
  return {validatePostIds:async(entry,previous={})=>{const ids=[...new Set((entry.postIds||[]).filter(x=>x!==null))];if(!ids.length)return;const rows=(await db.query('SELECT id,active FROM schedule_posts WHERE id=ANY($1::int[])',[ids])).rows;if(rows.length!==ids.length)throw fail(400,'Un poste sélectionné n’existe plus.');for(const row of rows)if(row.active===false&&(entry.postIds.filter(id=>id===row.id).length>(previous.postIds||[]).filter(id=>id===row.id).length))throw fail(400,'Ce poste est archivé. Choisissez un poste actif.');}};
 }

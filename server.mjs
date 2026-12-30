@@ -59,6 +59,7 @@ export function createApp(db,config) {
   const allowsPortalUser=config.allowsPortalUser??(()=>true);
   const sessionFeatures=config.employeeAccountsReadOnly===true?{features:{employeeAccountsReadOnly:true,...(config.scalingoEmployeeLifecycle===true?{scalingoEmployeeLifecycle:true}:{}),...(config.scalingoAccountCreation===true?{scalingoAccountCreation:true}:{})}}:{};
   if(config.menuOnly===true)(sessionFeatures.features??={}).menuOnly=true;
+  if(config.separateLeavePlanning===true)(sessionFeatures.features??={}).separateLeavePlanning=true;
   if(config.chuckAssistant===true)(sessionFeatures.features??={}).chuckAssistant=true;
   if(config.scalingoAutomationRuntime===true)(sessionFeatures.features??={}).automaticNewsArchive=true;
   if(config.scalingoAccountManagement===true)Object.assign(sessionFeatures.features??={}, {scalingoAccountManagement:true,invitationPreview:true,invitationSendingEnabled:config.invitationSendingEnabled===true});
@@ -147,7 +148,7 @@ export function createApp(db,config) {
       ON CONFLICT(user_id,universe) DO UPDATE SET last_id=GREATEST(publication_reads.last_id,EXCLUDED.last_id)`,[req.auth.id,name,id]);
     res.json({ok:true});
   });
-  registerSchedule({app,db,auth,ready,admin,csrf,canAccess,canModify,fail,freshDirectory:config.menuOnly===true});
+  registerSchedule({app,db,auth,ready,admin,csrf,canAccess,canModify,fail,freshDirectory:config.menuOnly===true,separateLeavePlanning:config.separateLeavePlanning===true});
   if(config.chuckAssistant===true)registerScheduleWeekImport({app,db,auth,ready,admin,csrf,viewUniverse,fail,uploadParser:express.json({limit:'256kb'}),freshDirectory:config.menuOnly===true});
   const callback=origin+'/auth/google/callback';
   const mailSender=config.mailEmail||'pharmacie.trevoux@gmail.com';

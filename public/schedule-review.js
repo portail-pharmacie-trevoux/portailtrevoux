@@ -326,6 +326,7 @@ export function mountScheduleReview(panels,{api,user,root,editScheduleDay,paintS
       redraw();
     }),button('Suivant →',()=>advance(1)));
     picker.onchange = redraw;
+    root.addEventListener('leave-planning-changed',redraw);
     if(view.name!=='Mois')root.addEventListener('schedule-people-reordered',redraw);
     if(view.name==='Semaine'){
       root.addEventListener('schedule-scope-change',redraw);
