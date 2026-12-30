@@ -27,13 +27,46 @@ export function trainingOverview(people,documents,year,today){
  });
  return {year,today,people:rows,unrecognized:documents.filter(d=>!parseTrainingAttestation(d)).length};
 }
+// Scalingo may still use the original RH schema. Inspect only column metadata,
+// never load the contents of personal documents or attempt a production migration.
+const trainingMetadataColumns=['training_title','training_date','training_kind'];
+const importRequirements={
+ hr_documents:['training_title','training_date','training_kind','training_verified_by','training_verified_at'],
+ training_attestation_imports:['id','owner_id','added_by','file_name','file_type','file_content','file_hash','proposal','expires_at'],
+ training_attestation_reads:['user_id','requested_at']
+};
+const legacyTrainingQuery="SELECT owner_id,title FROM hr_documents WHERE active=TRUE AND scope='personal' AND owner_id=ANY($1::int[]) AND title LIKE 'Attestation%'";
+export async function readTrainingMetadata(db,ids,structuredFields){
+ if(!structuredFields)return {documents:(await db.query(legacyTrainingQuery,[ids])).rows,importAvailable:false,metadataMode:'titles'};
+ const columns=(await db.query("SELECT table_name,column_name,data_type FROM information_schema.columns WHERE table_schema=current_schema() AND table_name IN ('hr_documents','training_attestation_imports','training_attestation_reads')")).rows;
+ const available=new Map(columns.map(c=>[c.table_name+'.'+c.column_name,c.data_type]));
+ const field=name=>available.has('hr_documents.'+name);
+ // Preserve every available structured field. SQL expressions are selected from
+ // fixed names, not from externally supplied schema or document values.
+ const dateType=available.get('hr_documents.training_date')||'';
+ const dateExpression=field('training_date')?(/^(date|timestamp)/.test(dateType)?"to_char(training_date,'YYYY-MM-DD')":"training_date::text"):'NULL::text';
+ const fields=[field('training_title')?'training_title::text':'NULL::text',dateExpression,field('training_kind')?'training_kind::text':'NULL::text'].map((value,index)=>value+' AS '+trainingMetadataColumns[index]).join(',');
+ const fullMetadata=trainingMetadataColumns.every(field);
+ const importAvailable=Object.entries(importRequirements).every(([table,names])=>names.every(name=>available.has(table+'.'+name)))&&dateType==='date';
+ const predicate=field('training_date')?"(training_date IS NOT NULL OR title LIKE 'Attestation%')":"title LIKE 'Attestation%'";
+ try{
+  const documents=(await db.query(`SELECT owner_id,title,${fields} FROM hr_documents WHERE active=TRUE AND scope='personal' AND owner_id=ANY($1::int[]) AND ${predicate}`,[ids])).rows;
+  return {documents,importAvailable,metadataMode:fullMetadata?'structured':'titles'};
+ }catch(error){
+  if(error.code!=='42703')throw error;
+  // A concurrent schema change must not leave the report unavailable. The
+  // fallback keeps the same ownership restriction and uses dated RH titles.
+  console.warn('Training metadata columns unavailable:',error.code);
+  return {documents:(await db.query(legacyTrainingQuery,[ids])).rows,importAvailable:false,metadataMode:'titles'};
+ }
+}
 export function registerQualityTraining({app,db,auth,ready,viewUniverse,fail,structuredFields=false,now=()=>new Date(),freshDirectory=false,initialAccessEmail=null}){
  app.get('/api/quality/training',auth,ready,viewUniverse("Outils d'aide à la démarche qualité"),async(req,res)=>{
   const parts=Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Paris',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(now()).map(p=>[p.type,p.value])),today=parts.year+'-'+parts.month+'-'+parts.day;
   const year=Number(req.query.year??parts.year);if(!Number.isInteger(year)||year<2025||year>Number(parts.year))throw fail(400,'Choisissez une année entre 2025 et l’année en cours.');
   const isAdmin=req.auth.role==='admin';
   const owners=(await db.query(`SELECT id,name,job FROM users WHERE ${freshDirectory?scalingoActiveDirectoryWhere(3):'active=TRUE'} AND ($1::boolean OR id=$2) ORDER BY lower(last_name),lower(first_name),id`,[isAdmin,req.auth.id,...(freshDirectory?[initialAccessEmail]:[])])).rows,people=owners.filter(person=>isTrainingProfession(person.job));
-  const documents=(await db.query(structuredFields?"SELECT owner_id,title,training_title,to_char(training_date,'YYYY-MM-DD') AS training_date,training_kind FROM hr_documents WHERE active=TRUE AND scope='personal' AND owner_id=ANY($1::int[]) AND (training_date IS NOT NULL OR title LIKE 'Attestation%')":"SELECT owner_id,title FROM hr_documents WHERE active=TRUE AND scope='personal' AND owner_id=ANY($1::int[]) AND title LIKE 'Attestation%'",[people.map(p=>p.id)])).rows;
-  res.set('Cache-Control','no-store').json({...trainingOverview(people,documents,year,today),isAdmin,importOwners:owners.filter(p=>isAdmin||p.id===req.auth.id).map(p=>({id:p.id,name:p.name})),currentUserId:req.auth.id});
+  const {documents,importAvailable,metadataMode}=await readTrainingMetadata(db,people.map(p=>p.id),structuredFields);
+  res.set('Cache-Control','no-store').json({...trainingOverview(people,documents,year,today),isAdmin,importAvailable,metadataMode,importOwners:owners.filter(p=>isAdmin||p.id===req.auth.id).map(p=>({id:p.id,name:p.name})),currentUserId:req.auth.id});
  });
 }
