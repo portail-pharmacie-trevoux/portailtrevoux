@@ -1,3 +1,4 @@
+import {scalingoActiveDirectoryWhere} from './collaborateurs.mjs';
 import express from 'express';
 import {createHash,randomUUID} from 'node:crypto';
 import {PDFDocument} from 'pdf-lib';
@@ -13,14 +14,14 @@ export async function extractTrainingFacts(file,ownerName=''){
  if(file.fileType!=='application/pdf')return {name:'',title:'',date:'',kind:'',uncertain:true,notes:['Photo ou scan : renseignez les informations visibles sur votre attestation.']};
  return parseTrainingText(await readTrainingPDF(file.bytes),ownerName);
 }
-export function registerTrainingAttestationImport({app,db,auth,ready,csrf,viewUniverse,fail}){
+export function registerTrainingAttestationImport({app,db,auth,ready,csrf,viewUniverse,fail,freshDirectory=false,initialAccessEmail=null}){
  const guard=[auth,ready,viewUniverse("Outils d'aide à la démarche qualité"),csrf],busy=new Set();
  app.post('/api/quality/training/imports/analyze',...guard,express.json({limit:'15mb'}),async(req,res)=>{
   if(busy.has(req.auth.id))throw fail(429,'Une attestation est déjà en cours de lecture.');
   const file=validateEmployeeScan(req.body,fail),ownerId=req.auth.role==='admin'?Number(req.body.ownerId??req.auth.id):req.auth.id;
   if(req.auth.role!=='admin'&&req.body.ownerId!==undefined&&Number(req.body.ownerId)!==req.auth.id)throw fail(403,'Vous pouvez importer uniquement vos propres attestations.');
   busy.add(req.auth.id);try{
-  const owner=(await db.query('SELECT id,name FROM users WHERE id=$1 AND active=TRUE',[ownerId])).rows[0];if(!owner)throw fail(400,'Choisissez un collaborateur actif.');
+  const owner=(await db.query(`SELECT id,name FROM users WHERE id=$1 AND ${freshDirectory?scalingoActiveDirectoryWhere(2):'active=TRUE'}`,[ownerId,...(freshDirectory?[initialAccessEmail]:[])])).rows[0];if(!owner)throw fail(400,'Choisissez un collaborateur actif.');
   const hash=createHash('sha256').update(file.bytes).digest('hex');
   if((await db.query("SELECT id FROM hr_documents WHERE active=TRUE AND scope='personal' AND owner_id=$1 AND file_hash=$2",[ownerId,hash])).rows.length)throw fail(409,'Cette attestation est déjà enregistrée dans les documents personnels.');
   if(file.fileType==='application/pdf'){try{const pdf=await PDFDocument.load(file.bytes);if(pdf.getPageCount()>20)throw Error();}catch{throw fail(400,'Choisissez un PDF lisible, non protégé, de 20 pages maximum.');}}
@@ -41,7 +42,7 @@ export function registerTrainingAttestationImport({app,db,auth,ready,csrf,viewUn
    await client.query('BEGIN');const draft=(await client.query('SELECT * FROM training_attestation_imports WHERE id=$1 AND added_by=$2 AND expires_at>now() FOR UPDATE',[req.params.id,req.auth.id])).rows[0];
    if(!draft)throw fail(404,'Cet import est indisponible ou a expiré. Sélectionnez à nouveau le document.');
    if(req.auth.role!=='admin'&&draft.owner_id!==req.auth.id)throw fail(403,'Vous pouvez importer uniquement vos propres attestations.');
-   if(!(await client.query('SELECT id FROM users WHERE id=$1 AND active=TRUE FOR SHARE',[draft.owner_id])).rows.length)throw fail(409,'Le collaborateur n’est plus actif.');
+   if(!(await client.query(`SELECT id FROM users WHERE id=$1 AND ${freshDirectory?scalingoActiveDirectoryWhere(2):'active=TRUE'} FOR SHARE`,[draft.owner_id,...(freshDirectory?[initialAccessEmail]:[])])).rows.length)throw fail(409,'Le collaborateur n’est plus actif.');
    await client.query('SELECT pg_advisory_xact_lock(78451026,$1::int)',[draft.owner_id]);
    const existing=(await client.query("SELECT id FROM hr_documents WHERE active=TRUE AND scope='personal' AND owner_id=$1 AND file_hash=$2",[draft.owner_id,draft.file_hash])).rows[0];
    let id=existing?.id;if(!id){const title='Attestation '+(facts.kind==='DPC'?'DPC':'de formation')+' — '+facts.title+' — '+facts.date.split('-').reverse().join('/');

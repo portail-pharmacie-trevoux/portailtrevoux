@@ -4,6 +4,15 @@ const statuses={declared:'Déclarée',in_progress:'Actions en cours',closed:'Cl�
 const el=(tag,text='',cls='')=>{const n=document.createElement(tag);n.textContent=text;if(cls)n.className=cls;return n;};
 const date=v=>v?new Date(v).toLocaleDateString('fr-FR',{timeZone:'Europe/Paris'}):'—';
 const datetime=v=>new Date(v).toLocaleString('fr-FR',{timeZone:'Europe/Paris',dateStyle:'short',timeStyle:'short'});
+// When editing a historical declaration, keep its recorded identity selectable without
+// exposing obsolete profiles in the list of new assignments.
+export function qualityErrorResponsibleOptions(people,row){
+ const options=people.map(p=>({id:p.id,label:p.name+(p.active?'':' (inactif)')}));
+ if(row?.responsible_id&&!options.some(p=>String(p.id)===String(row.responsible_id))){
+  options.push({id:row.responsible_id,label:(row.responsible_name||'Ancien collaborateur')+' (profil historique)'});
+ }
+ return options;
+}
 export async function renderQualityErrors({container,api,isCurrent=()=>true,onBack}){
  if(!document.querySelector('link[data-error-progress]')){const css=el('link');css.rel='stylesheet';css.href='/quality-error-progress.css?v=20261223-headers';css.dataset.errorProgress='1';document.head.append(css);}
  const back=el('button','← Démarche qualité','btn');back.type='button';back.onclick=onBack;
@@ -117,7 +126,7 @@ export async function renderQualityErrors({container,api,isCurrent=()=>true,onBa
   const textarea=(name,label,value,required=false)=>{const n=el('textarea');n.rows=3;n.maxLength=5000;n.value=value||'';n.required=required;fields[name]=n;const lab=el('label',label);lab.append(n);form.append(lab);};
   textarea('details','4. Détail de l’erreur',row?.details,true);
   const privacy=el('p','Pseudonymisez l’identité du patient : utilisez uniquement les deux premières lettres du nom de famille et la première lettre du prénom, par exemple « AR... B... ». Ne saisissez pas son identité complète.','field-note');privacy.id='quality-error-patient-privacy';fields.details.setAttribute('aria-describedby',privacy.id);fields.details.parentElement.append(privacy);
-  const responsible=el('select');responsible.required=true;responsible.append(new Option('Choisir le collaborateur',''));data.people.forEach(p=>responsible.append(new Option(p.name+(p.active?'':' (inactif)'),String(p.id))));responsible.value=row?.responsible_id?String(row.responsible_id):'';fields.responsibleId=responsible;const responsibleLabel=el('label','5. Responsable de l’erreur');responsibleLabel.append(responsible);form.append(responsibleLabel);
+  const responsible=el('select');responsible.required=true;responsible.append(new Option('Choisir le collaborateur',''));qualityErrorResponsibleOptions(data.people,row).forEach(p=>responsible.append(new Option(p.label,String(p.id))));responsible.value=row?.responsible_id?String(row.responsible_id):'';fields.responsibleId=responsible;const responsibleLabel=el('label','5. Responsable de l’erreur');responsibleLabel.append(responsible);form.append(responsibleLabel);
   const errorDate=input('errorDate','6. Date de l’erreur','date',row?.error_date?.slice(0,10),true);errorDate.max=identified.value;identified.onchange=()=>errorDate.max=identified.value;
   textarea('actions','7. Actions correctives',row?.actions);
   const range=input('severity','8. Gravité de l’erreur','range',String(row?.severity||1));range.min='1';range.max='4';range.step='1';const value=el('output'),bar=el('div');bar.setAttribute('aria-hidden','true');const update=()=>{value.textContent='Niveau '+range.value+' / 4';bar.className='quality-severity-bar level-'+range.value;bar.replaceChildren(...[1,2,3,4].map(i=>el('span',String(i),i<=Number(range.value)?'filled':'')));};range.oninput=update;update();form.append(value,bar,el('p','1 : orange · 4 : rouge vif. Les coches d’information sont disponibles sur la ligne après enregistrement.','field-note'));

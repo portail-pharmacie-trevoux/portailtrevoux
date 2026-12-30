@@ -1,3 +1,4 @@
+import {scalingoActiveDirectoryWhere} from './collaborateurs.mjs';
 import {validateProcedureFile} from './procedure-files.mjs';
 import {laboratoryNameKey,parseLaboratoryWorkbook} from './laboratory-workbook.mjs';
 import express from 'express';
@@ -17,7 +18,7 @@ export function validateLaboratory(body,fail){
  return {name:body.name.trim(),orderMode:body.orderMode,responsibleId,details};
 }
 export function conditionsWithHistory(details,previous={}){const history={...(previous.conditionsHistory||{})};if(previous.conditions||previous.franco){const key=previous.conditionsYear?String(previous.conditionsYear):'non-datees';history[key]={...history[key],year:previous.conditionsYear||null,conditions:previous.conditions||'',franco:previous.franco||''};}if(details.conditions||details.franco){const key=details.conditionsYear?String(details.conditionsYear):'non-datees';history[key]={...history[key],year:details.conditionsYear,conditions:details.conditions,franco:details.franco};}return {...details,conditionsHistory:history};}
-export function registerLaboratories({app,db,auth,ready,csrf,viewUniverse,fail,publish,mailer,adminWrites=false,editUniverse}){
+export function registerLaboratories({app,db,auth,ready,csrf,viewUniverse,fail,publish,mailer,adminWrites=false,editUniverse,freshDirectory=false,initialAccessEmail=null}){
  const access=viewUniverse('Laboratoires'),guard=[auth,ready,access,csrf,editUniverse?editUniverse('Laboratoires'):(req,res,next)=>adminWrites&&req.auth.role!=='admin'?next(fail(403,'Modification réservée aux administrateurs.')):next()];
  const rowSQL='SELECT l.id,l.name,l.order_mode,l.responsible_id,l.details,l.revision,l.logo_version,u.name AS responsible_name FROM laboratories l LEFT JOIN users u ON u.id=l.responsible_id';
  const clean=r=>({id:r.id,name:r.name,orderMode:r.order_mode,responsibleId:r.responsible_id,responsibleName:r.responsible_name,revision:r.revision,logoVersion:r.logo_version||0,...r.details});
@@ -27,7 +28,7 @@ export function registerLaboratories({app,db,auth,ready,csrf,viewUniverse,fail,p
   const rows=(await db.query("SELECT l.id,l.name,l.order_mode,l.responsible_id,l.details,u.name AS responsible_name,COALESCE((SELECT json_agg(json_build_object('title',d.title,'file_name',d.file_name) ORDER BY d.created_at DESC,d.id DESC) FROM laboratory_documents d WHERE d.laboratory_id=l.id),'[]'::json) AS documents FROM laboratories l LEFT JOIN users u ON u.id=l.responsible_id WHERE NOT (l.details ? 'directoryRemovedAt') ORDER BY lower(l.name),l.id")).rows;
   res.set('Cache-Control','no-store').type('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet').attachment('PortailPlus-laboratoires-'+new Date().toISOString().slice(0,10)+'.xlsx').send(exportLaboratories(rows));
  });
- app.get('/api/laboratories/responsibles',auth,ready,access,async(req,res)=>res.json((await db.query('SELECT id,name FROM users WHERE active=TRUE ORDER BY last_name,first_name,id')).rows));
+ app.get('/api/laboratories/responsibles',auth,ready,access,async(req,res)=>res.json((await db.query(freshDirectory?`SELECT id,name FROM users WHERE ${scalingoActiveDirectoryWhere(1)} ORDER BY last_name,first_name,id`:'SELECT id,name FROM users WHERE active=TRUE ORDER BY last_name,first_name,id',freshDirectory?[initialAccessEmail]:[])).rows));
  app.post('/api/laboratories/:id/email',...guard,async(req,res)=>{
   if(adminWrites&&req.auth.role!=='admin')throw fail(403,'Envoi depuis la pharmacie réservé à l’administrateur.');
   const b=req.body,id=Number(req.params.id);if(!Number.isSafeInteger(id)||id<1||typeof b?.subject!=='string'||!b.subject.trim()||b.subject.length>200||/[\r\n\x00]/.test(b.subject)||typeof b.text!=='string'||!b.text.trim()||b.text.length>6000||typeof b.requestId!=='string'||!/^[a-f0-9-]{36}$/i.test(b.requestId))throw fail(400,'Renseignez un objet (200 caractères) et un message (6 000 caractères maximum).');
@@ -66,7 +67,7 @@ export function registerLaboratories({app,db,auth,ready,csrf,viewUniverse,fail,p
   res.json({...row,canRename:true});
  });
  app.delete('/api/laboratories/:id/documents/:documentId',...guard,async(req,res)=>{const row=(await db.query('DELETE FROM laboratory_documents WHERE laboratory_id=$1 AND id=$2 RETURNING id',[req.params.id,req.params.documentId])).rows[0];if(!row)throw fail(404,'Document introuvable.');res.json({ok:true});});
- async function validate(body){const data=validateLaboratory(body,fail);if(data.responsibleId&&!(await db.query('SELECT id FROM users WHERE id=$1 AND active=TRUE',[data.responsibleId])).rows[0])throw fail(400,'Le responsable doit être un collaborateur actif.');return data;}
+ async function validate(body,labId=null){const data=validateLaboratory(body,fail);if(data.responsibleId&&!(await db.query(freshDirectory?`SELECT id FROM users WHERE id=$1 AND ((${scalingoActiveDirectoryWhere(2)}) OR id=(SELECT responsible_id FROM laboratories WHERE id=$3::int))`:'SELECT id FROM users WHERE id=$1 AND active=TRUE',[data.responsibleId,...(freshDirectory?[initialAccessEmail,labId]:[])])).rows[0])throw fail(400,'Le responsable doit être un collaborateur actif.');return data;}
  app.post('/api/laboratories/import',...guard,(req,res,next)=>{
   if(req.auth.role!=='admin')return next(fail(403,'Import réservé aux administrateurs.'));
   next();
@@ -81,7 +82,7 @@ export function registerLaboratories({app,db,auth,ready,csrf,viewUniverse,fail,p
    await client.query('BEGIN');
    await client.query('LOCK TABLE laboratories IN SHARE ROW EXCLUSIVE MODE');
    const existing=new Set((await client.query('SELECT name FROM laboratories')).rows.map(row=>laboratoryNameKey(row.name)));
-   const people=(await client.query('SELECT id,name,first_name,last_name FROM users WHERE active=TRUE')).rows;
+   const people=(await client.query(freshDirectory?`SELECT id,name,first_name,last_name FROM users WHERE ${scalingoActiveDirectoryWhere(1)}`:'SELECT id,name,first_name,last_name FROM users WHERE active=TRUE',freshDirectory?[initialAccessEmail]:[])).rows;
    for(const entry of entries){
     const key=laboratoryNameKey(entry.name);
     if(existing.has(key)){skipped++;continue;}
@@ -118,5 +119,5 @@ export function registerLaboratories({app,db,auth,ready,csrf,viewUniverse,fail,p
   if(!removed)throw fail(409,'La fiche a été modifiée ou retirée. Actualisez le répertoire.');
   res.json({ok:true,archived});
  });
- app.put('/api/laboratories/:id',...guard,async(req,res)=>{const id=Number(req.params.id);if(!Number.isSafeInteger(id)||id<1)throw fail(400,'Laboratoire invalide.');const d=await validate(req.body);if(!Number.isSafeInteger(req.body.revision))throw fail(400,'Actualisez la fiche avant de la modifier.');const previous=(await db.query("SELECT id,details,revision FROM laboratories WHERE id=$1 AND NOT (details ? 'directoryRemovedAt')",[id])).rows[0];if(!previous||previous.revision!==req.body.revision)throw fail(409,'Cette fiche a changé. Rechargez-la.');const row=(await db.query('UPDATE laboratories SET name=$2,order_mode=$3,responsible_id=$4,details=$5::jsonb,updated_by=$6,updated_at=now(),revision=revision+1 WHERE id=$1 AND revision=$7 RETURNING *',[id,d.name,d.orderMode,d.responsibleId,JSON.stringify(conditionsWithHistory(d.details,previous.details)),req.auth.id,req.body.revision])).rows[0];if(!row)throw fail(409,'Cette fiche a changé. Revenez au répertoire et ouvrez sa version actuelle.');res.json(clean(row));});
+ app.put('/api/laboratories/:id',...guard,async(req,res)=>{const id=Number(req.params.id);if(!Number.isSafeInteger(id)||id<1)throw fail(400,'Laboratoire invalide.');const d=await validate(req.body,id);if(!Number.isSafeInteger(req.body.revision))throw fail(400,'Actualisez la fiche avant de la modifier.');const previous=(await db.query("SELECT id,details,revision FROM laboratories WHERE id=$1 AND NOT (details ? 'directoryRemovedAt')",[id])).rows[0];if(!previous||previous.revision!==req.body.revision)throw fail(409,'Cette fiche a changé. Rechargez-la.');const row=(await db.query('UPDATE laboratories SET name=$2,order_mode=$3,responsible_id=$4,details=$5::jsonb,updated_by=$6,updated_at=now(),revision=revision+1 WHERE id=$1 AND revision=$7 RETURNING *',[id,d.name,d.orderMode,d.responsibleId,JSON.stringify(conditionsWithHistory(d.details,previous.details)),req.auth.id,req.body.revision])).rows[0];if(!row)throw fail(409,'Cette fiche a changé. Revenez au répertoire et ouvrez sa version actuelle.');res.json(clean(row));});
 }

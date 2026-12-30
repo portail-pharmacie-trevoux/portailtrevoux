@@ -1,3 +1,4 @@
+import {scalingoActiveDirectoryWhere} from './collaborateurs.mjs';
 import {leaveTypes} from './public/leave-types.js';
 import {previewLeave,reviewLeave,cancelApprovedLeave,previewLeaveIntegration,integrateApprovedLeave,removeLeaveIntegration} from './leave-planning.mjs';
 export {leaveTypes} from './public/leave-types.js';
@@ -16,7 +17,7 @@ export function validateLeave(body){
  if(typeof body.comment!=='string'||body.comment.length>1200)throw invalid('Commentaire limité à 1 200 caractères.');
  return {leaveType:body.leaveType,startDate:start,endDate:end,startPart:body.startPart,endPart:body.endPart,comment:body.comment.trim()};
 }
-export function registerScheduleTools({app,db,auth,ready,admin,csrf,canAccess,fail,personalLeaveForAll=false,separateLeavePlanning=false}){
+export function registerScheduleTools({app,db,auth,ready,admin,csrf,canAccess,fail,personalLeaveForAll=false,separateLeavePlanning=false,freshDirectory=false,initialAccessEmail=null}){
  const access=(req,res,next)=>canAccess(req.auth,'Emplois du temps')?next():next(fail(403,'Accès refusé.')),read=[auth,ready,access],write=[...read,csrf],adminWrite=[...write,admin];
  // Personal leave is independent of planning consultation in the Scalingo portal.
  const leaveRead=personalLeaveForAll?[auth,ready]:read,leaveWrite=[...leaveRead,csrf];
@@ -38,8 +39,8 @@ export function registerScheduleTools({app,db,auth,ready,admin,csrf,canAccess,fa
   const leave=validateLeave(req.body);
   try{
    const {rows}=await db.query(`INSERT INTO leave_requests(user_id,leave_type,start_date,end_date,start_part,end_part,comment)
-     SELECT id,$2,$3::date,$4::date,$5,$6,$7 FROM users WHERE id=$1 AND active=TRUE FOR SHARE
-     RETURNING id,status,revision`,[userId,leave.leaveType,leave.startDate,leave.endDate,leave.startPart,leave.endPart,leave.comment]);
+     SELECT id,$2,$3::date,$4::date,$5,$6,$7 FROM users WHERE id=$1 AND ${freshDirectory?scalingoActiveDirectoryWhere(8):'active=TRUE'} FOR SHARE
+     RETURNING id,status,revision`,[userId,leave.leaveType,leave.startDate,leave.endDate,leave.startPart,leave.endPart,leave.comment,...(freshDirectory?[initialAccessEmail]:[])]);
    if(!rows.length)throw fail(409,'Ce collaborateur n’est plus actif.');
    res.status(201).json(rows[0]);
   }catch(error){if(error.code==='23505')throw fail(409,'Cette demande est déjà en attente de validation.');throw error;}

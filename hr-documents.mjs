@@ -1,23 +1,24 @@
+import {scalingoActiveDirectoryWhere} from './collaborateurs.mjs';
 import {createHash} from 'node:crypto';
 import {validateProcedureFile} from './procedure-files.mjs';
 import {invitationAddress} from './invitations.mjs';
 import {uuidValid} from './youtrust.mjs';
 const emailValid=value=>typeof value==='string'&&value.length<=254&&/^[^\s<>"\r\n]+@[^\s<>"\r\n]+\.[^\s<>"\r\n]+$/.test(value);
-export function registerHRDocuments({app,db,auth,ready,admin,csrf,viewUniverse,fail,secret,publish,uploadParser,youtrust}){
+export function registerHRDocuments({app,db,auth,ready,admin,csrf,viewUniverse,fail,secret,publish,uploadParser,youtrust,freshDirectory=false,initialAccessEmail=null}){
  const access=viewUniverse('Ressources humaines'),guard=[auth,ready,admin,csrf];
  const documentId=value=>{const id=Number(value);if(!Number.isSafeInteger(id)||id<1)throw fail(400,'Document invalide.');return id;};
  async function transaction(work){const client=db.connect?await db.connect():db;try{await client.query('BEGIN');const result=await work(client);await client.query('COMMIT');return result;}catch(e){await client.query('ROLLBACK');throw e;}finally{client.release?.();}}
 
  const canRead=(doc,user)=>user.role==='admin'||(doc.scope||'common')==='common'||Number(doc.owner_id)===user.id;
  async function recipients(client=db){
-  const people=(await client.query('SELECT id,name,email FROM users WHERE active=TRUE ORDER BY last_name,first_name,id')).rows;
+  const people=(await client.query(`SELECT id,name,email FROM users WHERE ${freshDirectory?scalingoActiveDirectoryWhere(1):'active=TRUE'} ORDER BY last_name,first_name,id`,freshDirectory?[initialAccessEmail]:[])).rows;
   return Promise.all(people.map(async person=>({...person,email:await invitationAddress(client,person,secret)})));
  }
  app.get('/api/hr/documents',auth,ready,access,async(req,res)=>res.json((await db.query('SELECT id,title,file_name,file_type,created_at,scope,owner_id,(SELECT name FROM users WHERE id=owner_id) AS owner_name FROM hr_documents WHERE active=TRUE AND ($1::boolean OR scope=\'common\' OR owner_id=$2) ORDER BY created_at DESC,id DESC',[req.auth.role==='admin',req.auth.id])).rows));
  app.post('/api/hr/documents/import',...guard,uploadParser,async(req,res)=>{
   const file=validateProcedureFile(req.body,fail),title=req.body?.title;
   if(typeof title!=='string'||!title.trim()||title.trim().length>200)throw fail(400,'Renseignez un titre de 200 caractères maximum.');
-  const scope=req.body.scope??'common',ownerId=scope==='personal'?Number(req.body.ownerId):null;if(!['common','personal'].includes(scope)||scope==='personal'&&(!Number.isSafeInteger(ownerId)||ownerId<1))throw fail(400,'Choisissez le salarié destinataire du document personnel.');if(scope==='personal'&&!(await db.query('SELECT id FROM users WHERE id=$1 AND active=TRUE',[ownerId])).rows[0])throw fail(400,'Le destinataire doit être un collaborateur actif.');
+  const scope=req.body.scope??'common',ownerId=scope==='personal'?Number(req.body.ownerId):null;if(!['common','personal'].includes(scope)||scope==='personal'&&(!Number.isSafeInteger(ownerId)||ownerId<1))throw fail(400,'Choisissez le salarié destinataire du document personnel.');if(scope==='personal'&&!(await db.query(`SELECT id FROM users WHERE id=$1 AND ${freshDirectory?scalingoActiveDirectoryWhere(2):'active=TRUE'}`,[ownerId,...(freshDirectory?[initialAccessEmail]:[])])).rows[0])throw fail(400,'Le destinataire doit être un collaborateur actif.');
   const {rows}=await db.query('INSERT INTO hr_documents(title,file_name,file_type,file_content,file_hash,added_by,scope,owner_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id,title,file_name,file_type,created_at,scope,owner_id',[title.trim(),file.fileName,file.fileType,file.bytes,createHash('sha256').update(file.bytes).digest('hex'),req.auth.id,scope,ownerId]);
   if(scope==='common')await publish('Ressources humaines','Document importé : '+title.trim());res.status(201).json(rows[0]);
  });
@@ -61,7 +62,7 @@ export function registerHRDocuments({app,db,auth,ready,admin,csrf,viewUniverse,f
    if(document.scope==='personal'&&(ids.length!==1||ids[0]!==Number(document.owner_id)))throw fail(403,'Un document personnel ne peut être envoyé qu’au salarié concerné.');
    const existing=(await client.query('SELECT id,document_id,status FROM hr_signature_requests WHERE id=$1',[body.requestKey])).rows[0];
    if(existing){if(existing.document_id!==id)throw fail(409,'Cette demande appartient à un autre document.');return {existing};}
-   const targets=(await client.query('SELECT id,name,email,first_name,last_name FROM users WHERE id=ANY($1::int[]) AND active=TRUE ORDER BY id FOR SHARE',[ids])).rows;
+   const targets=(await client.query(`SELECT id,name,email,first_name,last_name FROM users WHERE id=ANY($1::int[]) AND ${freshDirectory?scalingoActiveDirectoryWhere(2):'active=TRUE'} ORDER BY id FOR SHARE`,[ids,...(freshDirectory?[initialAccessEmail]:[])])).rows;
    if(targets.length!==ids.length)throw fail(409,'Un signataire n’est plus actif. Actualisez la liste.');
    const signers=[];for(const person of targets){const email=(await invitationAddress(client,person,secret)).trim().toLowerCase(),expected=body.recipients.find(p=>p.id===person.id).email.trim().toLowerCase();if(!emailValid(email)||email!==expected)throw fail(409,'L’adresse e-mail d’un signataire a changé. Actualisez la liste.');signers.push({userId:person.id,name:person.name,firstName:person.first_name,lastName:person.last_name,email,recipientId:String(signers.length+1),status:'created'});}
    const pending=(await client.query(`SELECT id FROM hr_signature_requests WHERE document_id=$1 AND status IN ('creating','sent','delivered','created','paused','uncertain')

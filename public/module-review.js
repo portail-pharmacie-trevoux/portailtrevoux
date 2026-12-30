@@ -216,7 +216,7 @@ export function renderModuleReview(container, universe, scheduleContext) {
           feedback.textContent='';
           try{
             const [{openLeaveRequests},directory]=await Promise.all([
-              import('/schedule-tools.js?v=20261230-leave-flow'),scheduleContext.api('/api/users')
+              import('/schedule-tools.js?v=20261230-leave-flow'),scheduleContext.api('/api/users?scope=active')
             ]);
             if(!create.isConnected)return;
             const collaborators=directory.filter(person=>person.active&&person.id!==scheduleContext.user.id)

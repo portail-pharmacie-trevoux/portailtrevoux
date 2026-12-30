@@ -155,6 +155,7 @@ export async function renderLaboratories({container,api,enableImport=false,canEd
    option.value=person.id;
    responsible.append(option);
   }
+  if(l?.responsibleId&&!Array.from(responsible.options).some(option=>String(option.value)===String(l.responsibleId))){const old=node('option',(l.responsibleName||'Ancien collaborateur')+' (profil historique)');old.value=l.responsibleId;responsible.append(old);}
   responsible.value=l?.responsibleId||'';responsibleBox.append(responsibleLabel,responsible);form.append(modeLabel,mode,responsibleBox);
   const toggle=()=>{responsibleBox.hidden=mode.value!=='pharmacie';responsible.required=mode.value==='pharmacie';responsible.disabled=mode.value!=='pharmacie';};mode.onchange=toggle;toggle();
   const logoLabel=node('label','Logo de la marque');logoLabel.htmlFor='lab-logo-file';const logoFile=node('input');logoFile.id='lab-logo-file';logoFile.type='file';logoFile.accept='.png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp';

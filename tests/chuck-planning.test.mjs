@@ -80,10 +80,10 @@ test('Scalingo production gate permits only authenticated, CSRF-valid settings a
  const calls=[];let writes=0;
  const db={async connect(){return {async query(sql){if(sql.includes('current_database()'))return {rows:[{name:'portailplus_7495',tls:true}]};if(sql.includes('FROM users'))return {rows:[user]};return {rows:[]};},release(){}}},async query(sql,args){
   calls.push({sql,args});if(sql.startsWith('SELECT s.id AS session_id'))return{rows:[user]};
-  if(sql.startsWith('SELECT id FROM users')){assert.match(sql,/directory_key LIKE/);assert.match(sql,/id=\$2/);assert.deepEqual(args,[[8,9],1]);return{rows:[{id:8},{id:9}]};}
+  if(sql.startsWith('SELECT id FROM users')){assert.match(sql,/directory_key LIKE/);assert.match(sql,/email=\$2/);assert.deepEqual(args,[[8,9],email]);return{rows:[{id:8},{id:9}]};}
   if(sql.startsWith('INSERT INTO settings')){writes++;assert.match(args[0],/^chuck_planning_rules_v1$/);return{rows:[]};}
   if(sql.startsWith('SELECT value FROM settings'))return{rows:[]};
-  if(sql.startsWith('SELECT id,name FROM users')){assert.match(sql,/directory_key LIKE/);assert.deepEqual(args,[1]);return{rows:[{id:8,name:'Test A'},{id:9,name:'Test B'}]};}
+  if(sql.startsWith('SELECT id,name FROM users')){assert.match(sql,/directory_key LIKE/);assert.deepEqual(args,[email]);return{rows:[{id:8,name:'Test A'},{id:9,name:'Test B'}]};}
   throw Error('Unexpected query');
  }};
  const {app}=await createScalingoProductionApp(db,env);const server=app.listen(0,'127.0.0.1');t.after(()=>server.close());await new Promise(r=>server.once('listening',r));
@@ -96,7 +96,7 @@ test('Scalingo production gate permits only authenticated, CSRF-valid settings a
  assert.equal(writes,1);
  const r=await fetch(base+'/question',{method:'POST',headers:{...auth,'x-csrf-token':user.csrf},body:JSON.stringify({question:'Paramétrer les règles de planning de Chuck'})});
  assert.equal(r.status,200);assert.deepEqual((await r.json()).planningConfig.people,[{id:8,name:'Test A'},{id:9,name:'Test B'}]);
- assert.equal((await fetch(base+'/unknown',{headers:auth})).status,503);
+ assert.equal((await fetch(base+'/unknown',{headers:auth})).status,404);
 });
 
 test('concise report groups equivalent contiguous and recurring deficits by day, without exposing template indicators',()=>{

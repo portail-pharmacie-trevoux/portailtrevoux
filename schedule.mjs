@@ -1,4 +1,4 @@
-import {freshDirectoryCondition} from './collaborateurs.mjs';
+import {scalingoActiveDirectoryWhere} from './collaborateurs.mjs';
 import {slotKind,workMinutes,hasSensitiveKinds,redactScheduleEntry,timedWorkKinds} from './public/schedule-model.js';
 import {registerScheduleMonth} from './schedule-month.mjs';
 import {registerScheduleTemplates} from './schedule-templates.mjs';
@@ -68,19 +68,19 @@ export function changedScheduleUsers(previous={},draft={}){
  }
  return [...users];
 }
-export function registerSchedule({app,db,auth,ready,admin,csrf,canAccess,canModify,fail,freshDirectory=false,separateLeavePlanning=false}){
-  const tools=registerScheduleTools({app,db,auth,ready,admin,csrf,canAccess,fail,personalLeaveForAll:freshDirectory,separateLeavePlanning});
+export function registerSchedule({app,db,auth,ready,admin,csrf,canAccess,canModify,fail,freshDirectory=false,separateLeavePlanning=false,initialAccessEmail=null}){
+  const tools=registerScheduleTools({app,db,auth,ready,admin,csrf,canAccess,fail,personalLeaveForAll:freshDirectory,separateLeavePlanning,freshDirectory,initialAccessEmail});
   const access=(req,res,next)=>canAccess(req.auth,'Emplois du temps')?next():next(fail(403,'Accès refusé.'));
   const editor=(req,res,next)=>canModify(req.auth,'Emplois du temps')?next():next(fail(403,'Vous pouvez uniquement consulter le planning.'));
   const conflict=()=>fail(409,'Le planning a été modifié entre-temps. Rechargez la semaine avant de continuer.');
-  const roster=async()=>(await db.query('SELECT id,name,job FROM users WHERE active=TRUE ORDER BY schedule_position NULLS LAST,name,id')).rows;
+  const roster=async()=>(await db.query(`SELECT id,name,job FROM users WHERE ${freshDirectory?scalingoActiveDirectoryWhere(1):'active=TRUE'} ORDER BY schedule_position NULLS LAST,name,id`,freshDirectory?[initialAccessEmail]:[])).rows;
   async function weekRow(week){return (await db.query('SELECT * FROM schedule_weeks WHERE week=$1::date',[week])).rows[0];}
   async function ensureWeek(week){await db.query('INSERT INTO schedule_weeks(week) VALUES($1::date) ON CONFLICT(week) DO NOTHING',[week]);}
   async function unlocked(req,res,next){try{const week=validWeek(req.params.week),row=await weekRow(week),locks=row?.locked_days||{};if(req.body?.day?locks[req.body.day]:Object.keys(locks).length)throw fail(409,'Journée validée : dévalidez-la avec le cadenas avant de modifier le planning.');next();}catch(e){next(e);}}
   app.post('/api/schedule/:week/day-lock',auth,ready,access,admin,csrf,async(req,res)=>{const week=validWeek(req.params.week),revision=validRevision(req.body.revision),{day,locked}=req.body;validateDay({userId:req.auth.id,day,kind:'repos',slots:[]},week);if(typeof locked!=='boolean')throw fail(400,'Validation invalide.');await ensureWeek(week);const value={by:req.auth.id,at:new Date().toISOString()};const row=(await db.query(locked?'UPDATE schedule_weeks SET locked_days=jsonb_set(locked_days,ARRAY[$1::text],$2::jsonb),revision=revision+1 WHERE week=$3::date AND revision=$4 RETURNING revision':'UPDATE schedule_weeks SET locked_days=locked_days-$1::text,revision=revision+1 WHERE week=$3::date AND revision=$4 AND $2::jsonb IS NOT NULL RETURNING revision',[day,JSON.stringify(value),week,revision])).rows[0];if(!row)throw conflict();res.json(row);});
   app.use(['/api/schedule/:week/day','/api/schedule/:week/clear-day','/api/schedule/:week/meal-ticket','/api/schedule/:week/copy','/api/schedule/:week/apply-template'],auth,ready,access,unlocked);
   const directoryRoster=(req,client=db)=>freshDirectory
-      ? client.query(`SELECT id,name,first_name,last_name,job FROM users WHERE active=TRUE AND (${freshDirectoryCondition} OR id=$2) ORDER BY schedule_position NULLS LAST,name,id`,[req.auth.role==='admin'?req.auth.id:null,req.auth.id]).then(result=>result.rows.map(({id,name,first_name,last_name,job})=>({
+      ? client.query(`SELECT id,name,first_name,last_name,job FROM users WHERE ${scalingoActiveDirectoryWhere(1)} ORDER BY schedule_position NULLS LAST,name,id`,[initialAccessEmail]).then(result=>result.rows.map(({id,name,first_name,last_name,job})=>({
         id,job,name:first_name?.trim()&&last_name?.trim()
           ? `${first_name.trim()} ${last_name.trim().toLocaleUpperCase('fr-FR')}`
           : name

@@ -86,16 +86,16 @@ async function staffing(db,day,body,options){
 }
 const isPlanningReview=q=>/\b(effectif|effectifs|renfort|renforts|sureffectif|sous.effectif|couverture|personnel|comptoirs?)\b/.test(q)||(/\b(planning|horaires?|emplois? du temps|semaine)\b/.test(q)&&/\b(analyse|analyser|analyses|recommandations?|propositions?|proposer|personnel|regles?|besoins?|verifie|verifier|controle|organisation|ecarts?|manque|suffisant)\b/.test(q));
 const privateAsk=q=>/\b(patients?|dossier medical|ordonnance de|liste des ordonnances|salaire|salaires|fiche de paie|rh|ressources humaines|arret maladie|securite sociale|nss|nir|prescription|dispensation|dossier collaborateur|fiche collaborateur|historique des commandes)\b/.test(q);
-export async function answerChuck(db,user,body,day=parisDate(),{menuOnly=false}={}){
+export async function answerChuck(db,user,body,day=parisDate(),{menuOnly=false,initialAccessEmail=null}={}){
  const q=norm(body.question).trim();
  const adminPlanning=user.role==='admin'&&canAccess(user,'Emplois du temps');
  if(/^(?:parametrer|configurer) (?:les )?(?:regles|responsables) (?:de |du )?planning(?: de chuck)?[.!?]*$/.test(q)){
   if(!adminPlanning)return noAccess();
-  return {...result('Paramètres des règles de planning : sélectionnez les responsables habilités et, si nécessaire, les horaires exceptionnels. Le planning reste en lecture seule.','Emplois du temps'),planningConfig:await planningConfig(db,{fresh:menuOnly,userId:user.id})};
+  return {...result('Paramètres des règles de planning : sélectionnez les responsables habilités et, si nécessaire, les horaires exceptionnels. Le planning reste en lecture seule.','Emplois du temps'),planningConfig:await planningConfig(db,{fresh:menuOnly,userId:user.id,ownerEmail:initialAccessEmail})};
  }
  if(isPlanningReview(q)&&!privateAsk(q)&&!/(?:liste|details?|historique) (?:des? |du )?(?:commandes|collaborateurs|ordonnances)/.test(q)){
   if(!adminPlanning)return noAccess();
-  return staffing(db,day,body,{fresh:menuOnly,userId:user.id});
+  return staffing(db,day,body,{fresh:menuOnly,userId:user.id,ownerEmail:initialAccessEmail});
  }
 
  // A malfunction of an identified device can be answered without examining any patient or employee data.
@@ -149,7 +149,7 @@ export async function answerChuck(db,user,body,day=parisDate(),{menuOnly=false}=
  if(/\b(challenge|challenges)\b/.test(q))return canAccess(user,'Challenges')?result('Consultez les challenges auxquels vous avez accès, sans modifier les résultats.','Challenges'):noAccess();
  return result('Je suis actuellement un assistant local à Portail+. Je peux vous renseigner sur vos rappels, horaires, contacts, procédures, documents et laboratoires selon vos droits. Reformulez votre question en précisant l’univers. Les réponses sont locales, sans API payante. Reformulez si un sujet n’est pas reconnu.');
 }
-export function registerChuckAssistant({app,db,auth,ready,csrf,fail,menuOnly=false}){
+export function registerChuckAssistant({app,db,auth,ready,csrf,fail,menuOnly=false,initialAccessEmail=null}){
  app.get('/api/chuck/summary',auth,ready,async(req,res)=>res.set('Cache-Control','private, no-store').json(await chuckSummary(db,req.auth)));
  // This is a separate, explicit administrator-only settings action. It changes
  // assistant rules configuration only, never the planning or collaborator records.
@@ -157,7 +157,7 @@ export function registerChuckAssistant({app,db,auth,ready,csrf,fail,menuOnly=fal
   if(req.auth.role!=='admin'||!canAccess(req.auth,'Emplois du temps'))throw fail(403,'Paramètres réservés aux administrateurs du planning.');
   let config;try{config=validatePlanningSettings(req.body);}catch(e){throw fail(400,e.message);}
   const ids=[...new Set([config.ordersAssignee,config.wholesaleAssignee])];
-  const rows=await planningAssignees(db,ids,{fresh:menuOnly,userId:req.auth.id});
+  const rows=await planningAssignees(db,ids,{fresh:menuOnly,userId:req.auth.id,ownerEmail:initialAccessEmail});
   if(rows.length!==ids.length)throw fail(400,'Sélectionnez des personnes du planning actif.');
   await db.query('INSERT INTO settings(key,value) VALUES($1,$2) ON CONFLICT(key) DO UPDATE SET value=EXCLUDED.value',[planningConfigKey,JSON.stringify(config)]);
   res.set('Cache-Control','private, no-store').json({ok:true});
@@ -168,6 +168,6 @@ export function registerChuckAssistant({app,db,auth,ready,csrf,fail,menuOnly=fal
  app.post('/api/chuck/question',auth,ready,csrf,async(req,res)=>{
   const body=req.body;
   if(!body||typeof body.question!=='string'||!body.question.trim()||body.question.length>350)throw fail(400,'Saisissez une question de 1 à 350 caractères.');
-  res.set('Cache-Control','private, no-store').json(await answerChuck(db,req.auth,body,parisDate(),{menuOnly}));
+  res.set('Cache-Control','private, no-store').json(await answerChuck(db,req.auth,body,parisDate(),{menuOnly,initialAccessEmail}));
  });
 }

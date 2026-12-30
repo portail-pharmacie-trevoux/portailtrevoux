@@ -100,7 +100,7 @@ export function createApp(db,config) {
   async function publish(universe,title,key=null) {
     await db.query('INSERT INTO publications(universe,title,source_key) VALUES($1,$2,$3) ON CONFLICT(source_key) DO NOTHING',[universe,title,key]);
   }
-  if(config.chuckAssistant===true)registerChuckAssistant({app,db,auth,ready,csrf,fail,menuOnly:config.menuOnly===true});
+  if(config.chuckAssistant===true)registerChuckAssistant({app,db,auth,ready,csrf,fail,menuOnly:config.menuOnly===true,initialAccessEmail:config.initialAccessEmail});
   registerPortalQuickLinks({app,db,auth,ready,admin,csrf,fail});
   registerTrainingDocuments({app,db,auth,ready,csrf,viewUniverse,editUniverse,fail,publish,uploadParser:express.json({limit:'15mb'})});
   registerProcedures({app,db,auth,ready,admin,adminManagement:config.procedureAdminManagement===true&&!config.menuOnly,csrf,viewUniverse,editUniverse,fail,publish,uploadParser:express.json({limit:procedureUploadJsonLimit})});
@@ -108,13 +108,13 @@ export function createApp(db,config) {
   registerMerchandising({app,db,auth,ready,csrf,viewUniverse,editUniverse,fail,canModify,searchWeb:config.merchandisingSearch,uploadParser:express.json({limit:'15mb'})});
   registerTemperatures({app,db,auth,ready,admin,csrf,viewUniverse,fail,assessmentCompatibility:config.temperatureAssessmentCompatibility===true,uploadParser:express.json({limit:'22mb'})});
   registerTiersPayant({app,db,auth,ready,csrf,viewUniverse,fail,uploadParser:express.json({limit:'200kb'})});
-  registerQualityErrors({app,db,auth,ready,csrf,viewUniverse,fail});
-  registerQualityTraining({app,db,auth,ready,viewUniverse,fail,structuredFields:config.trainingAttestationsEnabled===true});
-  if(config.trainingAttestationsEnabled===true)registerTrainingAttestationImport({app,db,auth,ready,csrf,viewUniverse,fail});
-  registerQualityServices({app,db,auth,ready,admin,csrf,viewUniverse,fail,freshDirectory:config.menuOnly===true,uploadParser:express.json({limit:'3mb'})});
+  registerQualityErrors({app,db,auth,ready,csrf,viewUniverse,fail,freshDirectory:config.menuOnly===true,initialAccessEmail:config.initialAccessEmail});
+  registerQualityTraining({app,db,auth,ready,viewUniverse,fail,structuredFields:config.trainingAttestationsEnabled===true,freshDirectory:config.menuOnly===true,initialAccessEmail:config.initialAccessEmail});
+  if(config.trainingAttestationsEnabled===true)registerTrainingAttestationImport({app,db,auth,ready,csrf,viewUniverse,fail,freshDirectory:config.menuOnly===true,initialAccessEmail:config.initialAccessEmail});
+  registerQualityServices({app,db,auth,ready,admin,csrf,viewUniverse,fail,freshDirectory:config.menuOnly===true,initialAccessEmail:config.initialAccessEmail,uploadParser:express.json({limit:'3mb'})});
   registerContacts({app,db,auth,ready,admin,csrf,viewUniverse,fail,publish,uploadParser:express.json({limit:'2mb'}),...(config.menuOnly?{editUniverse,canModify}:{})});
   registerContactDocuments({app,db,auth,ready,admin,csrf,viewUniverse,fail,uploadParser:express.json({limit:'15mb'}),...(config.menuOnly?{editUniverse,canModify}:{})});
-  const orderMFA=registerOrderMFA({app,db,auth,ready,csrf,viewUniverse,fail,secret});
+  const orderMFA=registerOrderMFA({app,db,auth,ready,csrf,viewUniverse,fail,secret,freshDirectory:config.menuOnly===true,initialAccessEmail:config.initialAccessEmail});
   app.use('/api/order-planning',auth,ready,viewUniverse("Outils d'aide aux commandes"),orderMFA.guard);
   registerOrderPlanning({app,db,auth,ready,csrf,viewUniverse,editUniverse,fail,secret});
   if(config.menuOnly===true)registerEconomicIndicators({app,db,auth,ready,admin,csrf,fail,editUniverse,uploadParser:express.json({limit:'28mb'})});
@@ -122,7 +122,7 @@ export function createApp(db,config) {
    // Scalingo has a single automation catalog and a persisted global control.
    if(config.messageAutomationAdminEnabled===true)registerMessageAutomationAdmin({app,db,auth,ready,admin,csrf,fail,scalingoRuntime:config.scalingoAutomationRuntime===true,allowRecipient:config.scalingoAutomationRuntime?config.allowsPortalUser:undefined});
   const youtrust=config.youtrustClient||createYoutrust({getSetting,setSetting,deleteSetting:key=>db.query('DELETE FROM settings WHERE key=$1',[key]),secret,origin,fail,config,fetchImpl:config.youtrustFetch});
-  registerHRDocuments({app,db,auth,ready,admin,csrf,viewUniverse,fail,secret,publish,uploadParser:express.json({limit:'15mb'}),youtrust});
+  registerHRDocuments({app,db,auth,ready,admin,csrf,viewUniverse,fail,secret,publish,uploadParser:express.json({limit:'15mb'}),youtrust,freshDirectory:config.menuOnly===true,initialAccessEmail:config.initialAccessEmail});
   const allowedPublications=user=>universes.filter(name=>!['Collaborateurs','Actualités'].includes(name)&&canAccess(user,name));
   app.get('/api/publications',auth,ready,async(req,res)=>{
     const allowed=allowedPublications(req.auth);
@@ -148,13 +148,13 @@ export function createApp(db,config) {
       ON CONFLICT(user_id,universe) DO UPDATE SET last_id=GREATEST(publication_reads.last_id,EXCLUDED.last_id)`,[req.auth.id,name,id]);
     res.json({ok:true});
   });
-  registerSchedule({app,db,auth,ready,admin,csrf,canAccess,canModify,fail,freshDirectory:config.menuOnly===true,separateLeavePlanning:config.separateLeavePlanning===true});
-  if(config.chuckAssistant===true)registerScheduleWeekImport({app,db,auth,ready,admin,csrf,viewUniverse,fail,uploadParser:express.json({limit:'256kb'}),freshDirectory:config.menuOnly===true});
+  registerSchedule({app,db,auth,ready,admin,csrf,canAccess,canModify,fail,freshDirectory:config.menuOnly===true,separateLeavePlanning:config.separateLeavePlanning===true,initialAccessEmail:config.initialAccessEmail});
+  if(config.chuckAssistant===true)registerScheduleWeekImport({app,db,auth,ready,admin,csrf,viewUniverse,fail,uploadParser:express.json({limit:'256kb'}),freshDirectory:config.menuOnly===true,initialAccessEmail:config.initialAccessEmail});
   const callback=origin+'/auth/google/callback';
   const mailSender=config.mailEmail||'pharmacie.trevoux@gmail.com';
   const mailer=config.invitationMailer||createInvitationMailer({getSetting,setSetting,secret,clientId:config.googleId,clientSecret:config.googleSecret,sender:mailSender,fail,fetchImpl:config.mailFetch});
-  registerLaboratories({app,db,auth,ready,csrf,viewUniverse,fail,publish,mailer,adminWrites:config.menuOnly===true,...(config.menuOnly?{editUniverse}:{})});
-  registerChallenges({app,db,auth,ready,csrf,viewUniverse,editUniverse,fail,secret,allowDelete:config.scalingoChallengeDeletion===true,apiKey:config.openaiKey,model:config.employeeScanModel,mailer,fetchImpl:config.employeeScanFetch});
+  registerLaboratories({app,db,auth,ready,csrf,viewUniverse,fail,publish,mailer,adminWrites:config.menuOnly===true,freshDirectory:config.menuOnly===true,initialAccessEmail:config.initialAccessEmail,...(config.menuOnly?{editUniverse}:{})});
+  registerChallenges({app,db,auth,ready,csrf,viewUniverse,editUniverse,fail,secret,allowDelete:config.scalingoChallengeDeletion===true,freshDirectory:config.menuOnly===true,initialAccessEmail:config.initialAccessEmail,apiKey:config.openaiKey,model:config.employeeScanModel,mailer,fetchImpl:config.employeeScanFetch});
   const cookieOptions={httpOnly:true,secure,sameSite:'lax',path:'/',maxAge:8*60*60*1000};
   async function newSession(user,res){
     const raw=token(),session=digest(raw),csrfToken=token();
@@ -191,7 +191,7 @@ export function createApp(db,config) {
   });
   registerEmployeeImport({app,db,auth,ready,admin,csrf,fail,secret,apiKey:config.openaiKey,model:config.employeeScanModel,fetchImpl:config.employeeImportFetch??config.employeeScanFetch,requireConsent:config.employeeImportConsentRequired===true,previewRestrictions:config.employeeAccountsReadOnly?{accountReadOnly:config.scalingoAccountManagement!==true}:undefined,uploadParser:express.json({limit:'15mb'})});
   if(config.scalingoAccountManagement===true&&!config.menuOnly)registerDirectoryCapabilities({app,db,secret,auth,ready,directoryAccess:viewUniverse('Collaborateurs')});
-  registerCollaborateurs({app,db,auth,ready,admin,csrf,fail,secret,feastCalendar:config.feastCalendar,scalingoAccountCreation:config.scalingoAccountCreation===true,scalingoAccountManagement:config.scalingoAccountManagement===true,freshDirectory:config.menuOnly===true,workbookParser:express.raw({type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',limit:'1mb'})});
+  registerCollaborateurs({app,db,auth,ready,admin,csrf,fail,secret,feastCalendar:config.feastCalendar,scalingoAccountCreation:config.scalingoAccountCreation===true,scalingoAccountManagement:config.scalingoAccountManagement===true,freshDirectory:config.menuOnly===true,initialAccessEmail:config.initialAccessEmail,workbookParser:express.raw({type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',limit:'1mb'})});
   const calendarFetch=config.calendarFetch||fetch;
   async function googleTokens(){
     const stored=await getSetting('google_tokens');if(!stored)throw fail(409,'Google Agenda n’est pas connecté.');

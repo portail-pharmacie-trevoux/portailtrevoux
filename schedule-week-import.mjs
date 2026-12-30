@@ -1,6 +1,6 @@
 import {createHash} from 'node:crypto';
 import {validWeek,validateDay} from './schedule.mjs';
-import {freshDirectoryCondition} from './collaborateurs.mjs';
+import {scalingoActiveDirectoryWhere} from './collaborateurs.mjs';
 const norm=v=>String(v||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[-'’]+/g,' ').replace(/\s+/g,' ').trim();
 const timed=new Set(['travail','formation','ecole_cfa','reunion']);
 const plainObject=v=>!!v&&typeof v==='object'&&!Array.isArray(v);
@@ -37,12 +37,12 @@ export function normalizeWeekImport(body,people,posts,fail){
  }
  return {week,entries,errors,people:usedPeople.size,posts:[...usedPosts].sort(),sourceCount:body.entries.length};
 }
-export function registerScheduleWeekImport({app,db,auth,ready,admin,csrf,viewUniverse,fail,uploadParser,freshDirectory=false}){
+export function registerScheduleWeekImport({app,db,auth,ready,admin,csrf,viewUniverse,fail,uploadParser,freshDirectory=false,initialAccessEmail=null}){
  const guard=[auth,ready,admin,viewUniverse('Emplois du temps'),csrf,uploadParser];
  const load=async(q,body,userId,forUpdate=false)=>{
   const week=validWeek(body?.week);
   const [roster,posts,row]=await Promise.all([
-    q.query('SELECT id,name,first_name,last_name FROM users WHERE active=TRUE'+(freshDirectory?' AND ('+freshDirectoryCondition+')':''),freshDirectory?[userId]:[]),
+    q.query(`SELECT id,name,first_name,last_name FROM users WHERE ${freshDirectory?scalingoActiveDirectoryWhere(1):'active=TRUE'}`,freshDirectory?[initialAccessEmail]:[]),
     q.query('SELECT id,name FROM schedule_posts WHERE active=TRUE'),
     q.query('SELECT draft,published,revision,locked_days FROM schedule_weeks WHERE week=$1::date'+(forUpdate?' FOR UPDATE':''),[week])
   ]);

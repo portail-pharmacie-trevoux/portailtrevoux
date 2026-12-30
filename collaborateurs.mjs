@@ -8,6 +8,12 @@ import { hashPassword, passwordValid, universes, digest, canAccess } from './sec
 
 export const sarahDirectoryIdentity="lower(btrim(email))='factures.phdt@gmail.com' AND lower(btrim(first_name))='sarah' AND lower(btrim(last_name))='dias'";
 export const freshDirectoryCondition=`directory_key LIKE 'scalingo-new-directory:%' OR id=$1 OR ($1 IS NOT NULL AND email='admin-test@portailplus.invalid' AND role='admin') OR ($1 IS NOT NULL AND (${sarahDirectoryIdentity}))`;
+// Operational dropdowns exclude inactive, legacy and test profiles while preserving the original personal administrator.
+export function scalingoActiveDirectoryWhere(ownerParam,alias=''){
+ const p=alias?alias+'.':'';
+ const identity=sarahDirectoryIdentity.replace(/\b(email|first_name|last_name)\b/g,field=>p+field);
+ return `${p}active=TRUE AND (${p}directory_key LIKE 'scalingo-new-directory:%' OR (${p}role='admin' AND ${p}email=$${ownerParam}) OR (${identity})) AND COALESCE(lower(btrim(${p}email)),'')<>'admin-test@portailplus.invalid'`;
+}
 export const normalizeName=value=>String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/\s+/g,' ').trim();
 export function parisDate(now=new Date()) {
   const p=Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Paris',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(now).map(p=>[p.type,p.value]));
@@ -55,7 +61,7 @@ export function createFeastCalendar({fetchImpl=fetch,now=()=>new Date()}={}) {
     })().finally(()=>{pending=null;});return pending;
   };
 }
-export function registerCollaborateurs({app,db,auth,ready,admin,csrf,fail,secret,feastCalendar=createFeastCalendar(),scalingoAccountCreation=false,scalingoAccountManagement=false,freshDirectory=false,workbookParser}) {
+export function registerCollaborateurs({app,db,auth,ready,admin,csrf,fail,secret,feastCalendar=createFeastCalendar(),scalingoAccountCreation=false,scalingoAccountManagement=false,freshDirectory=false,workbookParser,initialAccessEmail=null}) {
   app.get('/api/collaborateurs/registration-form',auth,ready,admin,async(req,res)=>{
     const pdf=await readFile(new URL('./assets/fiche-inscription-salarie.pdf',import.meta.url));
     res.type('application/pdf').attachment('fiche-inscription-salarie.pdf').send(pdf);
@@ -63,9 +69,9 @@ export function registerCollaborateurs({app,db,auth,ready,admin,csrf,fail,secret
   const all=async(ownId=null)=>(await db.query('SELECT * FROM users '+(freshDirectory?`WHERE ${freshDirectoryCondition} `:'')+'ORDER BY active DESC,last_name,first_name',freshDirectory?[ownId]:[])).rows;
   const view=(person,req)=>({...publicPerson(person,req.auth.role==='admin',req.auth.id),...(scalingoAccountCreation&&req.auth.role==='admin'?{temporaryPasswordRequired:!!person.password_hash&&person.must_change===true}:{})});
   const directoryAccess=(req,res,next)=>canAccess(req.auth,'Collaborateurs')?next():next(fail(403,'Accès à l’annuaire refusé.'));
-  app.get('/api/users',auth,ready,directoryAccess,async(req,res)=>{const people=await all(req.auth.role==='admin'?req.auth.id:null);if(req.auth.role!=='admin')return res.json(people.map(p=>view(p,req)));res.json(await Promise.all(people.map(async p=>({...view(p,req),invitationEmail:await invitationAddress(db,p,secret)}))));});
+  app.get('/api/users',auth,ready,directoryAccess,async(req,res)=>{if(req.query.scope==='active'){const people=freshDirectory?(await db.query(`SELECT id,name,active FROM users WHERE ${scalingoActiveDirectoryWhere(1)} ORDER BY lower(name),id`,[initialAccessEmail])).rows:(await all()).filter(p=>p.active).map(({id,name,active})=>({id,name,active}));return res.json(people);}const people=freshDirectory&&req.auth.role!=='admin'?(await db.query(`SELECT * FROM users WHERE ${scalingoActiveDirectoryWhere(1)} ORDER BY last_name,first_name`,[initialAccessEmail])).rows:await all(req.auth.role==='admin'?req.auth.id:null);if(req.auth.role!=='admin')return res.json(people.map(p=>view(p,req)));res.json(await Promise.all(people.map(async p=>({...view(p,req),invitationEmail:await invitationAddress(db,p,secret)}))));});
   app.get('/api/collaborateurs/celebrations',auth,ready,directoryAccess,async(req,res)=>{
-    const calendar=await feastCalendar(),day=calendar.day,people=(await all()).filter(p=>p.active);
+    const calendar=await feastCalendar(),day=calendar.day,people=freshDirectory?(await db.query(`SELECT * FROM users WHERE ${scalingoActiveDirectoryWhere(1)} ORDER BY last_name,first_name`,[initialAccessEmail])).rows:(await all()).filter(p=>p.active);
     res.json({day,feasts:calendar.feasts,feastsAvailable:calendar.available,
       birthdays:people.filter(p=>dateText(p.birthday).slice(5)===day.slice(5)).map(p=>p.first_name+' '+p.last_name.toLocaleUpperCase('fr-FR')),
       nameDays:calendar.available?people.filter(p=>calendar.names.some(name=>normalizeName(p.first_name)===normalizeName(name))).map(p=>p.first_name+' '+p.last_name.toLocaleUpperCase('fr-FR')):[]});
