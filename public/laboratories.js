@@ -3,7 +3,7 @@ import {whatsappNumber} from './whatsapp.js';
 const node=(tag,text='',cls='')=>{const n=document.createElement(tag);n.textContent=text;n.className=cls;return n;};
 const button=(text,action,cls='btn')=>{const b=node('button',text,cls);b.type='button';b.onclick=action;return b;};
 const fields=[['conditions','Conditions commerciales','textarea',4000],['franco','Franco : montant et conditions','textarea',1000],['commercialName','Nom et prénom du commercial','text',160],['commercialEmail','E-mail du commercial','email',254],['commercialPhone','Téléphone du commercial','tel',50],['labAddress','Adresse du laboratoire','textarea',500],['labPhone','Téléphone du laboratoire','tel',50],['labEmail','E-mail du laboratoire','email',254],['labWebsite','Site internet du laboratoire','url',500],['orderEmail','E-mail du service commandes','email',254],['customerNumber','Numéro de compte client','text',100],['notes','Informations complémentaires','textarea',4000]];
-export async function renderLaboratories({container,api,enableImport=false,isCurrent=()=>true,now=()=>new Date()}){
+export async function renderLaboratories({container,api,enableImport=false,canEdit=true,canSendEmail=true,isCurrent=()=>true,now=()=>new Date()}){
  let [labs,people]=await Promise.all([api('/api/laboratories'),api('/api/laboratories/responsibles')]);if(!isCurrent())return;
  const status=node('p','','status-line');status.setAttribute('role','status');let query='';
  const sorted=()=>labs.slice().sort((a,b)=>a.name.localeCompare(b.name,'fr',{sensitivity:'base'}));
@@ -11,7 +11,7 @@ export async function renderLaboratories({container,api,enableImport=false,isCur
  const normalize=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
  function directory(){
   if(!isCurrent())return;const top=node('div','','lab-toolbar universe-toolbar'),label=node('label','Rechercher un laboratoire');label.htmlFor='lab-search';const search=node('input');search.id='lab-search';search.type='search';search.value=query;search.placeholder='Nom, commercial, responsable…';
-  const searchGroup=node('div','','universe-search'),actions=node('div','','universe-actions');searchGroup.append(label,search);actions.append(button('Ajouter un laboratoire',()=>edit(),'btn primary'));top.append(searchGroup,actions);const grid=node('div','','lab-grid');
+  const searchGroup=node('div','','universe-search'),actions=node('div','','universe-actions');searchGroup.append(label,search);if(canEdit)actions.append(button('Ajouter un laboratoire',()=>edit(),'btn primary'));top.append(searchGroup,actions);const grid=node('div','','lab-grid');
   const draw=()=>{grid.replaceChildren();const matches=sorted().filter(l=>normalize([l.name,l.commercialName,l.responsibleName||l.importedResponsibleName].join(' ')).includes(normalize(query)));if(!matches.length)grid.append(node('p',labs.length?'Aucun laboratoire ne correspond à la recherche.':'Aucun laboratoire ajouté. Créez la première fiche fournisseur.','empty'));
    matches.forEach(l=>{const b=button('',()=>detail(l),'lab-card');if(l.logoVersion)b.append(logo(l));b.append(node('strong',l.name),node('span','Commande : '+(l.orderMode==='pharmacie'?'Pharmacie':'Groupement')),node('span',l.orderMode==='pharmacie'?'Responsable : '+(l.responsibleName||l.importedResponsibleName||'À désigner'):'Commande via le groupement'));grid.append(b);});};
   search.oninput=()=>{query=search.value;draw();};container.replaceChildren(top,status,grid);
@@ -84,7 +84,7 @@ export async function renderLaboratories({container,api,enableImport=false,isCur
   finally{control.disabled=false;}
  }
  function detail(l){
-  if(!isCurrent())return;const top=node('div','','lab-toolbar');top.append(button('Retour au répertoire',directory),button('Modifier la fiche',()=>edit(l),'btn primary'));
+  if(!isCurrent())return;const top=node('div','','lab-toolbar');top.append(button('Retour au répertoire',directory));if(canEdit)top.append(button('Modifier la fiche',()=>edit(l),'btn primary'));
   const feedback=node('p','','status-line');feedback.setAttribute('role','status');
   if(enableImport){
    const remove=button('Supprimer la fiche',()=>void removeLaboratory(l,remove,feedback),'btn danger');
@@ -99,7 +99,7 @@ export async function renderLaboratories({container,api,enableImport=false,isCur
   fields.forEach(([key,label])=>{const block=node('div','','lab-value'),heading=node('div','','lab-contact-heading');heading.append(node('h4',label));block.append(heading,node('p',(['conditions','franco'].includes(key)?current?.[key]:l[key])||'Non renseigné'));
    if(['commercialEmail','commercialPhone','labEmail','labPhone'].includes(key)){
     const isLab=key.startsWith('lab'),contact=isLab?'laboratory':'commercial',recipient=isLab?'le laboratoire':'le commercial',isMail=key.endsWith('Email'),number=isMail?null:whatsappNumber(l[key]),action=isMail?button('',()=>composeEmail(l,contact),'lab-contact-icon lab-contact-mail'):node(number?'a':'button','','lab-contact-icon lab-contact-whatsapp'),title=isMail?'Envoyer un e-mail au '+(isLab?'laboratoire':'commercial')+' depuis pharmacie.trevoux@gmail.com':'Ouvrir WhatsApp avec '+recipient;action.title=title;action.setAttribute('aria-label',title);
-    if(isMail)action.disabled=!l[key];else if(number){action.href='https://wa.me/'+number;action.target='_blank';action.rel='noopener noreferrer';}else{action.type='button';action.disabled=true;action.title='Renseignez un téléphone valide pour ouvrir WhatsApp.';}
+    if(isMail)action.disabled=!l[key]||!canSendEmail;else if(number){action.href='https://wa.me/'+number;action.target='_blank';action.rel='noopener noreferrer';}else{action.type='button';action.disabled=true;action.title='Renseignez un téléphone valide pour ouvrir WhatsApp.';}
     const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('aria-hidden','true');svg.setAttribute('focusable','false');
     const path=document.createElementNS('http://www.w3.org/2000/svg','path');
     if(isMail){svg.setAttribute('fill','none');svg.setAttribute('stroke','currentColor');svg.setAttribute('stroke-width','1.7');svg.setAttribute('stroke-linecap','round');svg.setAttribute('stroke-linejoin','round');path.setAttribute('d','M3 5h15a2 2 0 0 1 2 2v5M3 5v12a2 2 0 0 0 2 2h7M3 5l8.5 7L20 5M14 17h8m-3-3 3 3-3 3');}
@@ -119,13 +119,13 @@ export async function renderLaboratories({container,api,enableImport=false,isCur
  async function documentSection(l,area){
   area.replaceChildren(node('h3','Documents du fournisseur'));const list=node('div'),message=node('p','','status-line');message.setAttribute('role','status');
   const form=node('form','','lab-doc-form'),titleLabel=node('label','Nom du document'),title=node('input'),fileLabel=node('label','Catalogue ou document PDF / Word (.docx)'),file=node('input');title.id='lab-doc-title';titleLabel.htmlFor=title.id;title.type='text';title.maxLength=200;title.required=true;file.id='lab-doc-file';fileLabel.htmlFor=file.id;file.type='file';file.accept='.pdf,.docx';file.required=true;file.onchange=()=>{if(file.files[0])title.value=file.files[0].name.replace(/\.(pdf|docx)$/i,'').slice(0,200);};
-  const save=node('button','Importer le document','btn primary');save.type='submit';form.append(titleLabel,title,fileLabel,file,node('p','10 Mo maximum par document. Accessible aux collaborateurs autorisés à cet espace.','field-note'),save);area.append(list,form,message);
+  const save=node('button','Importer le document','btn primary');save.type='submit';form.append(titleLabel,title,fileLabel,file,node('p','10 Mo maximum par document. Accessible aux collaborateurs autorisés à cet espace.','field-note'),save);area.append(list);if(canEdit)area.append(form);area.append(message);
   async function reload(){
    const docs=await api('/api/laboratories/'+l.id+'/documents');if(!isCurrent()||!area.isConnected)return;list.replaceChildren();
    if(!docs.length)list.append(node('p','Aucun document ajouté.','field-note'));
    docs.forEach(d=>{
     const row=node('div','','lab-doc-row'),link=node('a','Télécharger','btn small');link.href='/api/laboratories/'+l.id+'/documents/'+d.id+'/file';row.append(node('strong',d.title),node('small',d.file_name),link);
-    if(d.canRename){
+    if(canEdit&&d.canRename){
      const rename=button('Renommer',()=>{
       if(row.querySelector('.lab-doc-rename'))return;
       const editor=node('form','','lab-doc-form lab-doc-rename'),label=node('label','Nouvel intitulé du document'),input=node('input'),error=node('p','','status-line'),save=node('button','Enregistrer','btn primary small'),cancel=button('Annuler',()=>{editor.remove();rename.disabled=false;},'btn small');
@@ -133,7 +133,7 @@ export async function renderLaboratories({container,api,enableImport=false,isCur
       editor.onsubmit=async e=>{e.preventDefault();if(save.disabled)return;save.disabled=cancel.disabled=true;error.textContent='Enregistrement…';try{await api('/api/laboratories/'+l.id+'/documents/'+d.id,'PUT',{title:input.value,previousTitle:d.title});if(isCurrent()&&area.isConnected){await reload();message.textContent='Intitulé du document enregistré.';}}catch(err){if(isCurrent()&&editor.isConnected){error.textContent=err.message;save.disabled=cancel.disabled=false;}}};
      },'btn small');row.append(rename);
     }
-    row.append(button('Supprimer',async()=>{if(!confirm('Supprimer le document « '+d.title+' » ?'))return;try{await api('/api/laboratories/'+l.id+'/documents/'+d.id,'DELETE',{});await reload();}catch(e){message.textContent=e.message;}},'btn small danger'));list.append(row);
+    if(canEdit)row.append(button('Supprimer',async()=>{if(!confirm('Supprimer le document « '+d.title+' » ?'))return;try{await api('/api/laboratories/'+l.id+'/documents/'+d.id,'DELETE',{});await reload();}catch(e){message.textContent=e.message;}},'btn small danger'));list.append(row);
    });
   }
   form.onsubmit=async e=>{e.preventDefault();if(save.disabled)return;save.disabled=true;message.textContent='Import en cours…';try{const selected=file.files[0];if(!selected||!selected.size||selected.size>10*1024*1024||! /\.(pdf|docx)$/i.test(selected.name))throw Error('Choisissez un PDF ou Word de 10 Mo maximum.');const fileData=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result.split(',')[1]);reader.onerror=()=>reject(Error('Impossible de lire le fichier.'));reader.readAsDataURL(selected);});await api('/api/laboratories/'+l.id+'/documents','POST',{title:title.value,fileName:selected.name,fileData});if(!isCurrent()||!area.isConnected)return;form.reset();message.textContent='Document importé.';await reload();}catch(e){if(isCurrent()&&area.isConnected)message.textContent=e.message;}finally{save.disabled=false;}};

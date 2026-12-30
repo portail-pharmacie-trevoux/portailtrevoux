@@ -74,7 +74,7 @@ export function createApp(db,config) {
   });
   const jsonBody=express.json({limit:'16kb'});
   // Parse larger file uploads only after checking their session and edit rights.
-  app.use((req,res,next)=>req.method==='POST'&&(['/api/schedule/import-week/preview','/api/schedule/import-week/commit','/api/laboratories/import','/api/economic-indicators/preview','/api/music/import','/api/merchandising/documents/import','/api/quality/errors/import-render','/api/quality/tiers-payant/import','/api/quality/temperatures/import','/api/news','/api/training/documents/import','/api/procedures/import','/api/collaborateurs/scan','/api/collaborateurs/import-excel','/api/hr/documents/import','/api/quality/training/imports/analyze'].includes(req.path)||/^\/api\/merchandising\/promotions\/[1-9]\d*\/documents$/.test(req.path)||/^\/api\/quality\/services\/\d+\/icon$/.test(req.path)||/^\/api\/contacts\/\d+\/documents$/.test(req.path)||/^\/api\/laboratories\/\d+\/(logo|documents)$/.test(req.path)||/^\/api\/challenges\/\d+\/reports$/.test(req.path))?next():jsonBody(req,res,next));
+  app.use((req,res,next)=>req.method==='POST'&&(['/api/contacts/parse-xlsx','/api/contacts/import','/api/schedule/import-week/preview','/api/schedule/import-week/commit','/api/laboratories/import','/api/economic-indicators/preview','/api/music/import','/api/merchandising/documents/import','/api/quality/errors/import-render','/api/quality/tiers-payant/import','/api/quality/temperatures/import','/api/news','/api/training/documents/import','/api/procedures/import','/api/collaborateurs/scan','/api/collaborateurs/import-excel','/api/hr/documents/import','/api/quality/training/imports/analyze'].includes(req.path)||/^\/api\/merchandising\/promotions\/[1-9]\d*\/documents$/.test(req.path)||/^\/api\/quality\/services\/\d+\/icon$/.test(req.path)||/^\/api\/contacts\/\d+\/documents$/.test(req.path)||/^\/api\/laboratories\/\d+\/(logo|documents)$/.test(req.path)||/^\/api\/challenges\/\d+\/reports$/.test(req.path))?next():jsonBody(req,res,next));
   app.use((req,res,next)=>{
     if(['POST','PUT','PATCH','DELETE'].includes(req.method) && !allowedOrigins.has(req.get('origin')))return next(fail(403,'Origine de la demande refusée.'));
     next();
@@ -101,7 +101,7 @@ export function createApp(db,config) {
   if(config.chuckAssistant===true)registerChuckAssistant({app,db,auth,ready,csrf,fail,menuOnly:config.menuOnly===true});
   registerPortalQuickLinks({app,db,auth,ready,admin,csrf,fail});
   registerTrainingDocuments({app,db,auth,ready,csrf,viewUniverse,editUniverse,fail,publish,uploadParser:express.json({limit:'15mb'})});
-  registerProcedures({app,db,auth,ready,admin,adminManagement:config.procedureAdminManagement===true,csrf,viewUniverse,editUniverse,fail,publish,uploadParser:express.json({limit:procedureUploadJsonLimit})});
+  registerProcedures({app,db,auth,ready,admin,adminManagement:config.procedureAdminManagement===true&&!config.menuOnly,csrf,viewUniverse,editUniverse,fail,publish,uploadParser:express.json({limit:procedureUploadJsonLimit})});
   registerMerchDocuments({app,db,auth,ready,csrf,viewUniverse,editUniverse,canModify,fail,uploadParser:express.json({limit:'70mb'})});
   registerMerchandising({app,db,auth,ready,csrf,viewUniverse,editUniverse,fail,canModify,searchWeb:config.merchandisingSearch,uploadParser:express.json({limit:'15mb'})});
   registerTemperatures({app,db,auth,ready,admin,csrf,viewUniverse,fail,assessmentCompatibility:config.temperatureAssessmentCompatibility===true,uploadParser:express.json({limit:'22mb'})});
@@ -110,12 +110,12 @@ export function createApp(db,config) {
   registerQualityTraining({app,db,auth,ready,viewUniverse,fail,structuredFields:config.trainingAttestationsEnabled===true});
   if(config.trainingAttestationsEnabled===true)registerTrainingAttestationImport({app,db,auth,ready,csrf,viewUniverse,fail});
   registerQualityServices({app,db,auth,ready,admin,csrf,viewUniverse,fail,freshDirectory:config.menuOnly===true,uploadParser:express.json({limit:'3mb'})});
-  registerContacts({app,db,auth,ready,admin,csrf,viewUniverse,fail,publish});
-  registerContactDocuments({app,db,auth,ready,admin,csrf,viewUniverse,fail,uploadParser:express.json({limit:'15mb'})});
+  registerContacts({app,db,auth,ready,admin,csrf,viewUniverse,fail,publish,uploadParser:express.json({limit:'2mb'}),...(config.menuOnly?{editUniverse,canModify}:{})});
+  registerContactDocuments({app,db,auth,ready,admin,csrf,viewUniverse,fail,uploadParser:express.json({limit:'15mb'}),...(config.menuOnly?{editUniverse,canModify}:{})});
   const orderMFA=registerOrderMFA({app,db,auth,ready,csrf,viewUniverse,fail,secret});
   app.use('/api/order-planning',auth,ready,viewUniverse("Outils d'aide aux commandes"),orderMFA.guard);
   registerOrderPlanning({app,db,auth,ready,csrf,viewUniverse,editUniverse,fail,secret});
-  if(config.menuOnly===true)registerEconomicIndicators({app,db,auth,ready,admin,csrf,fail,uploadParser:express.json({limit:'28mb'})});
+  if(config.menuOnly===true)registerEconomicIndicators({app,db,auth,ready,admin,csrf,fail,editUniverse,uploadParser:express.json({limit:'28mb'})});
   registerNews({app,db,auth,ready,csrf,viewUniverse,fail,freshDirectory:config.menuOnly===true,purgeOnRead:config.purgeNewsOnRead!==false,automationFields:config.messageAutomationAdminEnabled===true,uploadParser:express.json({limit:'15mb'})});
    // Administrative CRUD only; scheduling and message delivery remain disabled.
    if(config.messageAutomationAdminEnabled===true)registerMessageAutomationAdmin({app,db,auth,ready,admin,csrf,fail});
@@ -151,7 +151,7 @@ export function createApp(db,config) {
   const callback=origin+'/auth/google/callback';
   const mailSender=config.mailEmail||'pharmacie.trevoux@gmail.com';
   const mailer=config.invitationMailer||createInvitationMailer({getSetting,setSetting,secret,clientId:config.googleId,clientSecret:config.googleSecret,sender:mailSender,fail,fetchImpl:config.mailFetch});
-  registerLaboratories({app,db,auth,ready,csrf,viewUniverse,fail,publish,mailer,adminWrites:config.menuOnly===true});
+  registerLaboratories({app,db,auth,ready,csrf,viewUniverse,fail,publish,mailer,adminWrites:config.menuOnly===true,...(config.menuOnly?{editUniverse}:{})});
   registerChallenges({app,db,auth,ready,csrf,viewUniverse,editUniverse,fail,secret,allowDelete:config.scalingoChallengeDeletion===true,apiKey:config.openaiKey,model:config.employeeScanModel,mailer,fetchImpl:config.employeeScanFetch});
   const cookieOptions={httpOnly:true,secure,sameSite:'lax',path:'/',maxAge:8*60*60*1000};
   async function newSession(user,res){
@@ -160,7 +160,7 @@ export function createApp(db,config) {
     res.cookie('trevoux_session',raw,cookieOptions);
     return {user:cleanUser(user),csrf:csrfToken,...sessionFeatures};
   }
-  registerInvitations({app,db,auth,ready,admin,csrf,fail,secret,origin,mailer,newSession,sendEnabled:config.scalingoAccountManagement===true?config.invitationSendingEnabled===true:config.invitationSendingEnabled!==false,previewEnabled:config.scalingoAccountManagement===true,acceptEnabled:!config.initialAccessEmail||config.invitationSendingEnabled===true,allowsInvitee:config.invitationSendingEnabled&&config.allowsInvitedUser?config.allowsInvitedUser:undefined});
+  registerInvitations({app,db,auth,ready,admin,csrf,fail,secret,origin,mailer,newSession,sendEnabled:config.scalingoAccountManagement===true?config.invitationSendingEnabled===true:config.invitationSendingEnabled!==false,previewEnabled:config.scalingoAccountManagement===true,acceptEnabled:true,allowsInvitee:config.allowsInvitedUser});
   app.get('/health',async(req,res)=>{await db.query('SELECT 1');res.json({ok:true});});
   app.post('/api/login',async(req,res)=>{
     const email=typeof req.body.email==='string'?req.body.email.trim().toLowerCase():'';

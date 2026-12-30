@@ -5,7 +5,8 @@ const annualKey='economic_turnover_reference:2025';
 const referenceRates=[0,210,550,1000,2000];
 const validMonth=value=>typeof value==='string'&&/^20\d{2}-(0[1-9]|1[0-2])$/.test(value);
 
-export function registerEconomicIndicators({app,db,auth,ready,admin,csrf,fail,uploadParser}){
+export function registerEconomicIndicators({app,db,auth,ready,admin,csrf,fail,uploadParser,editUniverse}){
+  const manage=editUniverse?editUniverse('Indicateurs économiques'):admin;
   const readAccess=(req,res,next)=>{
     if(req.auth.role==='admin'||req.auth.rights?.includes('Indicateurs économiques'))return next();
     return next(fail(403,'Accès aux indicateurs économiques non autorisé.'));
@@ -37,7 +38,7 @@ export function registerEconomicIndicators({app,db,auth,ready,admin,csrf,fail,up
     }
     res.set('Cache-Control','private, no-store').json([...reports.values()].filter(Boolean).sort((a,b)=>b.month.localeCompare(a.month)));
   });
-  app.post('/api/economic-indicators/preview',auth,ready,admin,csrf,uploadParser,async(req,res)=>{
+  app.post('/api/economic-indicators/preview',auth,ready,manage,csrf,uploadParser,async(req,res)=>{
     const {month,fileData}=req.body||{};
     if(!validMonth(month))throw fail(400,'Choisissez le mois du récapitulatif.');
     let report;
@@ -48,7 +49,7 @@ export function registerEconomicIndicators({app,db,auth,ready,admin,csrf,fail,up
     }
     res.set('Cache-Control','private, no-store').json(report);
   });
-  app.delete('/api/economic-indicators',auth,ready,admin,csrf,async(req,res)=>{
+  app.delete('/api/economic-indicators',auth,ready,manage,csrf,async(req,res)=>{
     const {months}=req.body||{};
     if(!Array.isArray(months)||months.length===0||months.length>120||!months.every(validMonth)){
       throw fail(400,'Sélectionnez de 1 à 120 mois valides.');
@@ -60,7 +61,7 @@ export function registerEconomicIndicators({app,db,auth,ready,admin,csrf,fail,up
       ON CONFLICT(key) DO UPDATE SET value=EXCLUDED.value`,[keys]);
     res.set('Cache-Control','private, no-store').json({ok:true});
   });
-  app.put('/api/economic-indicators',auth,ready,admin,csrf,async(req,res)=>{
+  app.put('/api/economic-indicators',auth,ready,manage,csrf,async(req,res)=>{
     const {month,rates,replace,period,includesOpenDays,referenceYear}=req.body||{};
     if(referenceYear===2025){
       if(!Array.isArray(rates)||rates.length!==referenceRates.length||

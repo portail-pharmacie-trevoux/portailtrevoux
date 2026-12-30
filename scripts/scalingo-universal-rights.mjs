@@ -41,7 +41,8 @@ export function backupReady(env,now=Date.now()){
 export function scalingoUniverseBoundary(db,allowsPortalUser=()=>true){
  const prefixes=[['/api/calendar','Agenda'],['/api/schedule','Emplois du temps'],['/api/schedule-posts','Emplois du temps'],['/api/schedule-templates','Emplois du temps'],['/api/laboratories','Laboratoires'],['/api/merchandising',"Outils d'aide au merchandising"],['/api/challenges','Challenges'],['/api/procedures','Procédures'],['/api/hr','Ressources humaines'],['/api/training','Formations'],['/api/contacts','Contacts utiles'],['/api/quality',"Outils d'aide à la démarche qualité"],['/api/music','Fun']];
  return async(req,res,next)=>{try{
-  const universe=prefixes.find(([prefix])=>req.path===prefix||req.path.startsWith(prefix+'/'))?.[1];
+  const canonicalPath=req.path.toLowerCase().replace(/\/$/,'');
+  const universe=prefixes.find(([prefix])=>canonicalPath===prefix||canonicalPath.startsWith(prefix+'/'))?.[1];
   if(!universe)return next();
   const raw=req.headers.cookie?.split(';').map(x=>x.trim()).find(x=>x.startsWith('trevoux_session='))?.slice(16);
   if(!raw||! /^[\w-]{43}$/.test(raw))throw fail(401,'Connectez-vous pour continuer.');
@@ -54,7 +55,13 @@ export function scalingoUniverseBoundary(db,allowsPortalUser=()=>true){
    (req.method==='POST'&&/^\/api\/merchandising\/promotions(?:\/[1-9]\d*\/documents)?$/.test(path))||
    (req.method==='PUT'&&/^\/api\/merchandising\/(?:promotions\/[1-9]\d*(?:\/assignment)?|[1-9]\d*\/months\/20\d{2}-(?:0[1-9]|1[0-2])\/validation|impact\/products\/\d{13}\/name)$/.test(path))||
    (req.method==='DELETE'&&/^\/api\/merchandising\/promotions\/[1-9]\d*(?:\/documents\/[1-9]\d*)?$/.test(path));
-  if(!canAccess(user,universe)||(!['GET','HEAD'].includes(req.method)&&!merchandisingWrite&&!canModify(user,universe)))throw fail(403,'Cet univers est en consultation seule ou inaccessible.');
+  // Quality has explicit declarant/pharmacist/referent rules in its handlers.
+  // Bulk temperature uploads retain the configured write privilege.
+  const qualityOperation=universe==="Outils d'aide à la démarche qualité"&&(
+   /^\/api\/quality\/(?:errors|prescriber-calls|tiers-payant|services)(?:\/|$)/.test(path)||
+   /^\/api\/quality\/temperatures\/[^/]+(?:\/comments(?:\/[1-9]\d*)?)?$/.test(path)&&path!=='/api/quality/temperatures/import'
+  );
+  if(!canAccess(user,universe)||(!['GET','HEAD'].includes(req.method)&&!merchandisingWrite&&!qualityOperation&&!canModify(user,universe)))throw fail(403,'Cet univers est en consultation seule ou inaccessible.');
   next();
  }catch(e){next(e);}};
 }

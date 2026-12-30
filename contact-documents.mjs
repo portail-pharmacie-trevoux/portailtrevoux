@@ -1,9 +1,9 @@
 import {createHash} from 'node:crypto';
 import {validateProcedureFile} from './procedure-files.mjs';
-export function registerContactDocuments({app,db,auth,ready,admin,csrf,viewUniverse,fail,uploadParser}){
- const read=[auth,ready,viewUniverse('Contacts utiles')],write=[...read,admin,csrf];
+export function registerContactDocuments({app,db,auth,ready,admin,csrf,viewUniverse,fail,uploadParser,editUniverse,canModify}){
+ const read=[auth,ready,viewUniverse('Contacts utiles')],write=[...read,editUniverse?editUniverse('Contacts utiles'):admin,csrf];
  const id=req=>{const n=Number(req.params.id);if(!Number.isSafeInteger(n)||n<1)throw fail(400,'Contact invalide.');return n;};
- const visible=async req=>{const contact=(await db.query('SELECT id,name,active FROM useful_contacts WHERE id=$1 AND (active=TRUE OR $2)',[id(req),req.auth.role==='admin'])).rows[0];if(!contact)throw fail(404,'Contact introuvable.');return contact;};
+ const visible=async req=>{const contact=(await db.query('SELECT id,name,active FROM useful_contacts WHERE id=$1 AND (active=TRUE OR $2)',[id(req),(canModify?canModify(req.auth,'Contacts utiles'):req.auth.role==='admin')])).rows[0];if(!contact)throw fail(404,'Contact introuvable.');return contact;};
  app.get('/api/contacts/:id/documents',...read,async(req,res)=>{await visible(req);res.json((await db.query('SELECT id,title,file_name,file_type,octet_length(file_content) AS file_size,created_at FROM useful_contact_documents WHERE contact_id=$1 ORDER BY created_at DESC,id DESC',[id(req)])).rows);});
  app.post('/api/contacts/:id/documents',...write,uploadParser,async(req,res)=>{
   const contact=await visible(req);if(!contact.active)throw fail(409,'Restaurez ce contact avant d’ajouter un document.');const file=validateProcedureFile(req.body,fail);const title=(req.body.title??file.fileName);if(typeof title!=='string'||!title.trim()||title.trim().length>200)throw fail(400,'Renseignez un titre de 200 caractères maximum.');

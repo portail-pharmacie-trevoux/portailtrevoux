@@ -1,4 +1,5 @@
 import {employeeSections} from './employee-fields.js';
+import {universeLabel} from './universe-labels.js';
 const el=(tag,text='',cls='')=>{const e=document.createElement(tag);e.textContent=text;if(cls)e.className=cls;return e;};
 const control=(text,click,cls='btn small')=>{const b=el('button',text,cls);b.type='button';b.onclick=click;return b;};
 export async function renderEmployeeRecord({container,api,person,onClose,onSaved,onPayroll,universes,draft=null,isCurrent=()=>true,isAdmin=false,allowLifecycle=false,invitationSendingEnabled=false}) {
@@ -104,18 +105,18 @@ export async function renderEmployeeRecord({container,api,person,onClose,onSaved
   const wrap=el('div','','tablewrap'),table=el('table','','permission-matrix'),head=el('thead'),headRow=el('tr');
   ['Univers','Consulter / accéder','Modifier le contenu'].forEach(text=>{const th=el('th',text);th.scope='col';headRow.append(th);});head.append(headRow);table.append(head);
   const body=el('tbody'),rights=new Map(),editRights=new Map();
-  const allowed=p.permissionsConfigured?p.rights||[]:[...new Set([...(p.rights||[]),'Collaborateurs','Fun','Outils de calculs rapides','Actualités','Ressources humaines'])];
-  const modifiable=p.permissionsConfigured?p.editRights||[]:restrictions?[...new Set([...(p.editRights||[]),'Fun'])]:['Fun'];
+  const allowed=p.permissionsConfigured?p.rights||[]:[...new Set([...(p.rights||[]),'Collaborateurs','Fun','Outils de calculs rapides','Actualités','Ressources humaines','Laboratoires',"Outils d'aide aux commandes","Outils d'aide au merchandising","Outils d'aide à la démarche qualité"])];
+  const modifiable=p.permissionsConfigured?p.editRights||[]:['Fun','Laboratoires',"Outils d'aide aux commandes","Outils d'aide au merchandising","Outils d'aide à la démarche qualité"];
   for(const universe of universes){
-    const tr=el('tr'),name=el('th',universe==='Actualités'?'Communication':universe);name.scope='row';tr.append(name);
-    const read=el('input');read.type='checkbox';read.checked=isAdministrator||["Outils d'aide à la démarche qualité",'Actualités','Agenda'].includes(universe)||allowed.includes(universe);read.disabled=isAdministrator||["Outils d'aide à la démarche qualité",'Actualités','Agenda'].includes(universe);read.setAttribute('aria-label','Consulter '+(universe==='Actualités'?'Communication':universe));
+    const tr=el('tr'),name=el('th',universeLabel(universe));name.scope='row';tr.append(name);
+    const read=el('input');read.type='checkbox';read.checked=isAdministrator||["Outils d'aide à la démarche qualité",'Actualités','Agenda'].includes(universe)||allowed.includes(universe);read.disabled=isAdministrator||["Outils d'aide à la démarche qualité",'Actualités','Agenda'].includes(universe);read.setAttribute('aria-label','Consulter '+(universeLabel(universe)));
     const readCell=el('td');readCell.append(read);tr.append(readCell);rights.set(universe,read);
     if(universe==='Agenda')readCell.append(el('small',' Toute l’équipe'));
     const editCell=el('td');
     if(universe==="Outils d'aide à la démarche qualité"){readCell.append(el('small',' Toute l’équipe'));editCell.append(el('span','Selon la fonction et le service référent','permission-admin-only'));}
-    else if(universe==='Actualités'){readCell.append(el('small',' Toute l’équipe'));const edit=el('input');edit.type='checkbox';edit.checked=true;edit.disabled=true;edit.setAttribute('aria-label','Modifier Communication');editCell.append(edit,el('small',' Toute l’équipe'));editRights.set(universe,edit);}
+    else if(universe==='Actualités'){readCell.append(el('small',' Toute l’équipe'));const edit=el('input');edit.type='checkbox';edit.checked=true;edit.disabled=true;edit.setAttribute('aria-label','Modifier '+universeLabel(universe));editCell.append(edit,el('small',' Toute l’équipe'));editRights.set(universe,edit);}
     else if(['Collaborateurs','Ressources humaines','Emplois du temps'].includes(universe)){editCell.append(el('span','Administrateur uniquement','permission-admin-only'));}
-    else{const edit=el('input');edit.type='checkbox';edit.checked=isAdministrator||modifiable.includes(universe);edit.disabled=isAdministrator;edit.setAttribute('aria-label','Modifier '+universe);edit.onchange=()=>{if(edit.checked)read.checked=true;};read.onchange=()=>{if(!read.checked)edit.checked=false;};editCell.append(edit);editRights.set(universe,edit);}
+    else{const edit=el('input');edit.type='checkbox';edit.checked=isAdministrator||modifiable.includes(universe);edit.disabled=isAdministrator;edit.setAttribute('aria-label','Modifier '+universeLabel(universe));edit.onchange=()=>{if(edit.checked)read.checked=true;};read.onchange=()=>{if(!read.checked)edit.checked=false;};editCell.append(edit);editRights.set(universe,edit);}
     tr.append(editCell);body.append(tr);
   }
   table.append(body);wrap.append(table);permissions.append(wrap);
@@ -124,7 +125,7 @@ export async function renderEmployeeRecord({container,api,person,onClose,onSaved
   const initialReads=new Map([...rights].map(([key,input])=>[key,input.checked])),initialEdits=new Map([...editRights].map(([key,input])=>[key,input.checked]));
   adminRights.onchange=()=>{for(const [key,input] of rights){input.checked=adminRights.checked||initialReads.get(key);input.disabled=adminRights.checked||["Outils d'aide à la démarche qualité",'Actualités','Agenda'].includes(key);}for(const [key,input] of editRights){input.checked=adminRights.checked||initialEdits.get(key);input.disabled=adminRights.checked||key==='Actualités';}};
 
-  permissions.append(el('p',isAdministrator?'Ce compte administrateur conserve l’accès et la gestion de tous les univers.':'Les données des collaborateurs et les connexions Google restent gérées par l’administrateur. Les droits de modification s’appliquent aux outils de contenu disponibles ; les autres univers sont prêts à recevoir leurs futurs éditeurs.','field-note'));form.append(permissions);
+  permissions.append(el('p',isAdministrator?'Ce compte administrateur conserve l’accès et la gestion de tous les univers.':'Les données des collaborateurs et les connexions Google restent gérées par l’administrateur. Les droits de modification sont appliqués au contenu de chaque univers. Les procédures conservent leur autorisation distincte au sein de la démarche qualité.','field-note'));form.append(permissions);
   const status=el('p','','error');status.id='employee-record-status';status.setAttribute('role','alert');
   if(draft){const label=el('label'),confirmed=el('input');confirmed.type='checkbox';confirmed.required=true;label.append(confirmed,' J’ai vérifié l’identité du salarié et les informations importées sur le document original.');form.append(label);}
   const actions=el('div','','employee-record-save');const save=el('button','Enregistrer la fiche','btn primary');save.type='submit';

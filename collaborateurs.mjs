@@ -1,4 +1,5 @@
 import {randomUUID} from 'node:crypto';
+import {deleteScalingoEmployee} from './scripts/scalingo-employee-deletion.mjs';
 import {parseContactsWorkbook} from './contacts-xlsx.mjs';
 import {invitationAddress} from './invitations.mjs';
 import { readFile } from 'node:fs/promises';
@@ -209,6 +210,7 @@ export function registerCollaborateurs({app,db,auth,ready,admin,csrf,fail,secret
   });
   app.delete('/api/users/:id/permanent',auth,ready,admin,csrf,async(req,res)=>{
     const id=Number(req.params.id);if(!Number.isSafeInteger(id)||id<1||req.body?.confirmation!==id)throw fail(400,'Confirmez le collaborateur à supprimer.');
+    if(freshDirectory){if(req.body.confirmationText!=='SUPPRIMER')throw fail(400,'Saisissez exactement SUPPRIMER.');return res.json(await deleteScalingoEmployee({db,id,actorId:req.auth.id}));}
     await transaction(async client=>{
       const person=(await client.query('SELECT id,active,role FROM users WHERE id=$1 FOR UPDATE',[id])).rows[0];
       if(!person)throw fail(404,'Collaborateur introuvable.');

@@ -30,7 +30,7 @@ test('Production SQL is additive, separate from initialization, and does not mod
  const startup=await readFile(new URL('../scripts/serve-scalingo-production.mjs',import.meta.url),'utf8');assert(!/initialize\(|setInterval\(|schema\.sql|purgeNews\(/.test(startup));const executor=await readFile(new URL('../scripts/migration/grouped/secure-executor.mjs',import.meta.url),'utf8');assert.match(executor,/REAL_EXECUTION_ENABLED=false/);
 });
 
-test('Initial opening limits logins, existing sessions and invitation activation to the intended scope',async t=>{
+test('Production accepts legitimate directory accounts and excludes historic accounts',async t=>{
  const {createApp}=await import('../server.mjs');
  const {hashPassword,digest}=await import('../security.mjs');
  const email='owner@example.invalid';
@@ -39,7 +39,7 @@ test('Initial opening limits logins, existing sessions and invitation activation
  const owner={id:1,email,role:'admin',active:true,must_change:false,password_hash};
  const other={...owner,id:2,email:'other@example.invalid'};
  const db={async query(sql,[key]=[]){
-  if(sql.startsWith('SELECT u.id,u.email,u.role,u.active,u.must_change,s.csrf')||sql.startsWith('SELECT s.id AS session_id'))return {rows:[key===digest('a'.repeat(43))?owner:other]};
+  if(sql.startsWith('SELECT u.id,u.email,u.role,u.active,u.must_change,')||sql.startsWith('SELECT s.id AS session_id'))return {rows:[key===digest('a'.repeat(43))?owner:other]};
   if(sql.startsWith('INSERT INTO login_attempts'))return {rows:[{count:1}]};
   if(sql.startsWith('SELECT * FROM users WHERE email'))return {rows:[key===email?owner:other]};
   if(sql.startsWith('INSERT INTO sessions')&&key)return {rows:[]};
@@ -48,6 +48,7 @@ test('Initial opening limits logins, existing sessions and invitation activation
  assert.throws(()=>productionConfig({...env,SCALINGO_INITIAL_ACCESS_EMAIL:'admin-test@portailplus.invalid'}),/INVALID_INITIAL_ACCESS_EMAIL/);
  const config=productionConfig({...env,SCALINGO_INITIAL_ACCESS_EMAIL:email});
  assert.equal(config.allowsPortalUser({...owner,role:'employee'}),false);
+ assert.equal(config.allowsPortalUser({...other,role:'employee',directory_key:'scalingo-new-directory:fixture'}),true);
  const {app}=createApp(db,config);
  const server=app.listen(0,'127.0.0.1');
  t.after(()=>server.close());
@@ -59,11 +60,11 @@ test('Initial opening limits logins, existing sessions and invitation activation
  assert.equal((await post('/api/login',{email:other.email,password})).status,401);
  assert.equal((await me('a')).status,200);
  assert.equal((await me('b')).status,401);
- assert.equal((await post('/api/invitations/check',{})).status,403);
- assert.equal((await post('/api/invitations/accept',{})).status,403);
+ assert.equal((await post('/api/invitations/check',{})).status,400);
+ assert.equal((await post('/api/invitations/accept',{})).status,400);
 });
 
-test('Menu-only opening checks authentication storage and closes module routes',async t=>{
+test('Production checks identity, directory scope and opens authorized module routes',async t=>{
  const {createScalingoProductionApp}=await import('../scripts/scalingo-production-profile.mjs');
  const email='owner@example.invalid';
  const user={id:1,email,role:'admin',active:true,must_change:false,csrf:'fixture-csrf'};
@@ -81,7 +82,7 @@ test('Menu-only opening checks authentication storage and closes module routes',
   if(sql.includes('information_schema')||sql.includes('pg_indexes'))throw Error('Unexpected module schema check');
   return {rows:[]};
  },release(){}};},async query(sql,[key]=[]){
-  if(sql.startsWith('SELECT u.id,u.email,u.role,u.active,u.must_change,s.csrf')||sql.startsWith('SELECT s.id AS session_id')||sql.startsWith('SELECT u.* FROM sessions'))return {rows:[user]};
+  if(sql.startsWith('SELECT u.id,u.email,u.role,u.active,u.must_change,')||sql.startsWith('SELECT s.id AS session_id')||sql.startsWith('SELECT u.* FROM sessions'))return {rows:[user]};
   if(sql.startsWith('SELECT * FROM calendar_cache'))return {rows:[{events:[],synced_at:new Date()}]};
   if(sql.startsWith('SELECT * FROM users WHERE id='))return {rows:key===user.id?[{...user,name:'Nicolas Marchand',first_name:'Nicolas',last_name:'Marchand'}]:[]};
   if(sql.startsWith('SELECT payload,revision,updated_at FROM employee_details'))return {rows:[]};
@@ -98,7 +99,7 @@ test('Menu-only opening checks authentication storage and closes module routes',
   }
   if(sql.startsWith('SELECT links,revision'))return {rows:[]};
   if(sql.startsWith('SELECT value FROM settings'))return {rows:[{value:key==='calendar_id'?'selected-calendar':key==='google_tokens'?stored:''}]};
-  throw Error('Unexpected application query');
+  throw Error('Unexpected application query: '+sql);
  }};
  const {app}=await createScalingoProductionApp(db,{...settings,SCALINGO_INITIAL_ACCESS_EMAIL:email},{fetch:async url=>{
   googleCalls.push(String(url));
@@ -178,7 +179,7 @@ test('Menu-only opening checks authentication storage and closes module routes',
  const workbook=await fetch(url+review+'template.xlsx?month=2026-11',{headers});
  assert.match(workbook.headers.get('content-disposition'),/merchandising-2026-11.xlsx/);
  assert.equal(Buffer.from(await workbook.arrayBuffer()).subarray(0,2).toString(),'PK');
- assert.equal((await fetch(url+review+'zones',{method:'POST',headers})).status,503);
+ assert.equal((await fetch(url+review+'zones',{method:'POST',headers})).status,403);
 
  const verify=await fetch(url+'/api/google/verify-calendar',{method:'POST',headers:{...headers,origin:env.APP_URL,'x-csrf-token':user.csrf}});
  assert.equal(verify.status,200);
@@ -192,10 +193,44 @@ test('Menu-only opening checks authentication storage and closes module routes',
  assert.equal((await read()).events[0].completed,true);
  assert.equal((await fetch(url+'/api/calendar/tasks/8/completion',{method:'PATCH',headers:taskHeaders,body:JSON.stringify({completed:true})})).status,404);
  assert.equal((await fetch(url+'/api/calendar/tasks/7/completion',{method:'PATCH',headers})).status,403);
- for(const path of ['/api/google/calendars','/api/calendar/tasks','/API/USERS','/auth/google/callback?state=mail_fixture','/auth/google/callback?state=youtube_fixture']){
-  assert.equal((await fetch(url+path,{headers})).status,503,path);
+ for(const [path,status] of [['/api/google/calendars',200],['/api/calendar/tasks',404],['/API/USERS',200],['/auth/google/callback?state=mail_fixture',409],['/auth/google/callback?state=youtube_fixture',409]]){
+  assert.equal((await fetch(url+path,{headers})).status,status,path);
  }
  assert.equal((await fetch(url+'/auth/google/callback')).status,401);
  assert.equal((await fetch(url+'/api/google/connect',{method:'POST',headers:{...headers,origin:env.APP_URL}})).status,403);
- assert.equal((await fetch(url+'/api/invitations/accept',{method:'POST',headers})).status,503);
+ assert.equal((await fetch(url+'/api/invitations/accept',{method:'POST',headers})).status,403);
+});
+
+test('Rights matrix labels match every published Scalingo tile without changing technical keys',async()=>{
+ const {universeLabel}=await import('../public/universe-labels.js');
+ const {universes}=await import('../security.mjs');
+ const menu=await readFile(new URL('../scripts/scalingo-bento-menu.html',import.meta.url),'utf8');
+ const tiles=[...menu.matchAll(/data-universe="([^"]+)"[^>]*>.*?<strong>([^<]+)<\/strong>/gs)];
+ assert.equal(tiles.length,14);
+ for(const [,key,title] of tiles){assert(universes.includes(key),key);assert.equal(universeLabel(key),title,key);}
+ assert.equal(universeLabel('Procédures'),'Démarche qualité — Procédures');
+});
+
+test('Formerly trial-blocked contact writes honor configured rights in real production HTTP app',async t=>{
+ const {createScalingoProductionApp}=await import('../scripts/scalingo-production-profile.mjs');
+ const {digest}=await import('../security.mjs');
+ const owner={id:1,email:'owner@example.invalid',role:'admin',active:true,must_change:false,csrf:'fixture',rights:[]};
+ const employee={id:2,email:'editor@example.invalid',role:'employee',active:true,must_change:false,csrf:'fixture',directory_key:'scalingo-new-directory:fixture',invitation_sent_at:new Date(),permissions_configured:true,rights:['Contacts utiles'],edit_rights:['Contacts utiles']};
+ const actors=new Map([['a',owner],['b',employee],['c',{...employee,id:3,edit_rights:[]}],['d',{...employee,id:4,rights:[],edit_rights:[]}],['e',{...employee,id:5,active:false}],['f',{...employee,id:6,email:'admin-test@portailplus.invalid',role:'admin'}],['g',{...employee,id:7,must_change:true}]]);
+ const sessions=new Map([...actors].map(([key,user])=>[digest(key.repeat(43)),user]));
+ let inserts=0;
+ const db={async connect(){return {async query(sql){if(sql.includes('current_database()'))return {rows:[{name:'portailplus_7495',tls:true}]};if(sql.includes('FROM users'))return {rows:[owner]};return {rows:[]};},release(){}};},async query(sql,[key]=[]){if(sql.includes('FROM sessions s JOIN users'))return {rows:sessions.has(key)?[sessions.get(key)]:[]};if(sql.startsWith('SELECT id,scope,name'))return {rows:[]};if(sql.startsWith('INSERT INTO useful_contacts')){inserts++;return {rows:[{id:12,name:'Fixture'}]};}if(sql.startsWith('INSERT INTO publications'))return {rows:[]};throw Error('Unexpected query '+sql);}};
+ const {app}=await createScalingoProductionApp(db,{...env,SCALINGO_INITIAL_ACCESS_EMAIL:owner.email,SCALINGO_MENU_ONLY:'true'});
+ const server=app.listen(0,'127.0.0.1');t.after(()=>server.close());await new Promise(resolve=>server.once('listening',resolve));
+ const root='http://127.0.0.1:'+server.address().port;
+ const call=(key,method='GET',csrf=true)=>fetch(root+'/api/contacts',{method,headers:{...(key?{cookie:'trevoux_session='+key.repeat(43)}:{}),origin:env.APP_URL,'content-type':'application/json',...(csrf?{'x-csrf-token':'fixture'}:{})},...(method==='POST'?{body:JSON.stringify({name:'Fixture',scope:'Test'})}:{})});
+ for(const key of ['a','b','c'])assert.equal((await call(key)).status,200,key);
+ assert.equal((await call('d')).status,403);
+ assert.equal((await call()).status,401);
+ for(const key of ['e','f'])assert.equal((await call(key)).status,401,key);
+ assert.equal((await call('g')).status,403);
+ assert.equal((await call('b','POST',false)).status,403);
+ for(const key of ['c','d'])assert.equal((await call(key,'POST')).status,403,key);
+ for(const key of ['a','b'])assert.equal((await call(key,'POST')).status,201,key);
+ assert.equal(inserts,2);
 });
