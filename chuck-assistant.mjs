@@ -5,6 +5,7 @@ import {findSupportIntent,answerSupport} from './chuck-support.mjs';
 import {newsDeadline} from './news.mjs';
 import {requestedWeek,reviewWeek,readPlanningSettings,loadPlanningWeek,loadPlanningTemplates,planningConfig,planningConfigKey,validatePlanningSettings,planningAssignees} from './chuck-planning.mjs';
 import {replyTitlePrefix,parisDate,quoteForDate} from './public/chuck-model.js';
+import {parseWeeklyHoursQuestion,answerWeeklyHours,modifiesSchedule,containsSchedulePrivateSubject} from './chuck-week-hours.mjs';
 const safeCount=v=>Number.isSafeInteger(Number(v))&&Number(v)>=0?Number(v):0;
 const norm=v=>String(v||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase('fr');
 const monday=day=>{const d=new Date(day+'T12:00:00Z');d.setUTCDate(d.getUTCDate()-(d.getUTCDay()+6)%7);return d.toISOString().slice(0,10)};
@@ -93,6 +94,15 @@ export async function answerChuck(db,user,body,day=parisDate(),{menuOnly=false,i
   if(!adminPlanning)return noAccess();
   return {...result('Paramètres des règles de planning : sélectionnez les responsables habilités et, si nécessaire, les horaires exceptionnels. Le planning reste en lecture seule.','Emplois du temps'),planningConfig:await planningConfig(db,{fresh:menuOnly,userId:user.id,ownerEmail:initialAccessEmail})};
  }
+ // Explicit, individual schedule questions may mention a collaborator's name,
+ // but never read employee files, unrelated private subjects, or absence reasons.
+ if(modifiesSchedule(q)&&!privateAsk(q)&&!containsSchedulePrivateSubject(q))return result('Je consulte les horaires en lecture seule. Pour modifier un planning, ouvrez Emploi du temps.');
+ const weeklyHours=parseWeeklyHoursQuestion(body.question,day);
+ if(weeklyHours&&(!isPlanningReview(q)||weeklyHours.self||weeklyHours.target)){
+  if(privateAsk(q)||containsSchedulePrivateSubject(q))return blocked();
+  if(!canAccess(user,'Emplois du temps'))return noAccess();
+  return answerWeeklyHours(db,user,weeklyHours,{fresh:menuOnly,ownerEmail:initialAccessEmail});
+ }
  if(isPlanningReview(q)&&!privateAsk(q)&&!/(?:liste|details?|historique) (?:des? |du )?(?:commandes|collaborateurs|ordonnances)/.test(q)){
   if(!adminPlanning)return noAccess();
   return staffing(db,day,body,{fresh:menuOnly,userId:user.id,ownerEmail:initialAccessEmail});
@@ -147,7 +157,7 @@ export async function answerChuck(db,user,body,day=parisDate(),{menuOnly=false,i
  }
  if(/\b(merchandising|promotion|promotions)\b/.test(q))return canAccess(user,"Outils d'aide au merchandising")?result('Consultez les opérations et les emplacements dans votre espace merchandising.',"Outils d'aide au merchandising"):noAccess();
  if(/\b(challenge|challenges)\b/.test(q))return canAccess(user,'Challenges')?result('Consultez les challenges auxquels vous avez accès, sans modifier les résultats.','Challenges'):noAccess();
- return result('Je suis actuellement un assistant local à Portail+. Je peux vous renseigner sur vos rappels, horaires, contacts, procédures, documents et laboratoires selon vos droits. Reformulez votre question en précisant l’univers. Les réponses sont locales, sans API payante. Reformulez si un sujet n’est pas reconnu.');
+ return result('Je suis actuellement un assistant local à Portail+. Je peux vous renseigner sur vos rappels, horaires, contacts, procédures, documents et laboratoires selon vos droits. Par exemple : « Horaires de [prénom] semaine 2 de 2027 ». Les réponses sont locales, sans API payante. Reformulez si un sujet n’est pas reconnu.');
 }
 export function registerChuckAssistant({app,db,auth,ready,csrf,fail,menuOnly=false,initialAccessEmail=null}){
  app.get('/api/chuck/summary',auth,ready,async(req,res)=>res.set('Cache-Control','private, no-store').json(await chuckSummary(db,req.auth)));
