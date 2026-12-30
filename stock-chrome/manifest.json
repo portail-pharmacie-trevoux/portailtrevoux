@@ -1,0 +1,12 @@
+{
+  "manifest_version": 3,
+  "name": "Portail+ — Veille produits en tension",
+  "description": "Consultation en lecture seule des disponibilités depuis les onglets professionnels autorisés.",
+  "version": "1.0.0",
+  "minimum_chrome_version": "120",
+  "permissions": ["alarms", "storage", "scripting"],
+  "optional_host_permissions": ["https://*/*"],
+  "background": {"service_worker": "background.js", "type": "module"},
+  "action": {"default_title": "Ouvrir la veille Portail+"},
+  "options_page": "index.html"
+}

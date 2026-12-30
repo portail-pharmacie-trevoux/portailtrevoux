@@ -39,28 +39,58 @@ export async function renderStockWatch({container,api,isAdmin,isCurrent}){
   const content=el('div','Chargement…');dialog.append(header,content);container.append(dialog);dialog.addEventListener('close',()=>dialog.remove(),{once:true});dialog.showModal();
   try{
    const data=await api('/api/stock-watch/admin');if(!isCurrent()||!dialog.isConnected)return;
-   content.replaceChildren(el('p','Contrôle prévu toutes les '+data.intervalMinutes+' minutes. Connexions automatiques à raccorder.','field-note'),el('p','Les informations de connexion sont chiffrées dans la base Scalingo. Le mot de passe et l’identifiant enregistrés ne sont jamais affichés. Laissez les champs vides pour les conserver.','field-note'));
+   const formatDate=value=>value?new Date(value).toLocaleString('fr-FR',{timeZone:'Europe/Paris'}):'—';
+   const worker=data.worker||{},workerBox=el('section','','stock-watch-supplier');
+   workerBox.append(el('h3','Poste de surveillance Chrome'),el('p',worker.schedule||'Du lundi au vendredi, 07 h 00 – 17 h 00 (heure de Paris)','field-note'),
+    el('p',(worker.online?'Poste connecté':worker.paired?'Poste hors ligne':'Poste non associé')+' · Dernier passage : '+formatDate(worker.lastSeenAt)+' · Dernier contrôle : '+formatDate(worker.lastCompletedAt),'field-note'));
+   const keyMessage=el('p','','status-line');keyMessage.setAttribute('role','status');
+   const keyArea=el('div');const keyInput=el('input');keyInput.type='password';keyInput.readOnly=true;keyInput.setAttribute('aria-label','Clé d’association du poste');keyArea.hidden=true;
+   const showKey=button('Afficher / masquer',()=>{keyInput.type=keyInput.type==='password'?'text':'password';});
+   const copyKey=button('Copier la clé',async()=>{try{await navigator.clipboard.writeText(keyInput.value);keyMessage.textContent='Clé copiée. Collez-la dans l’extension Chrome dédiée.';}catch{keyInput.type='text';keyInput.select();keyMessage.textContent='Copiez la clé sélectionnée.';}});
+   keyArea.append(el('p','Clé affichée une seule fois. À saisir uniquement dans l’extension du poste dédié.','field-note'),keyInput,showKey,copyKey);
+   const pair=button(worker.paired?'Renouveler la clé du poste':'Associer un poste',async()=>{
+    if(worker.paired&&!confirm('L’ancienne clé sera immédiatement révoquée. Continuer ?'))return;
+    pair.disabled=true;
+    try{const response=await api('/api/stock-watch/admin/worker','POST');if(!dialog.isConnected)return;worker.paired=true;keyInput.value=response.pairingKey;keyArea.hidden=false;pair.textContent='Renouveler la clé du poste';keyMessage.textContent='Nouvelle clé créée. Le poste attend son association.';}
+    catch(error){keyMessage.textContent=error.message;}finally{pair.disabled=false;}
+   },'btn primary');
+   const revoke=button('Dissocier le poste',async()=>{
+    if(!confirm('Arrêter la surveillance et révoquer la clé de ce poste ?'))return;
+    try{await api('/api/stock-watch/admin/worker','DELETE');worker.paired=false;keyInput.value='';keyArea.hidden=true;pair.textContent='Associer un poste';keyMessage.textContent='Poste dissocié.';}catch(error){keyMessage.textContent=error.message;}
+   });
+   const modeLabel=el('label','Règle de surveillance');const modeSelect=el('select');
+   for(const [value,title] of [['tab','Onglet de veille ouvert (sans restriction horaire)'],['both','Onglet ouvert, du lundi au vendredi de 7 h à 17 h'],['hours','Chrome ouvert, du lundi au vendredi de 7 h à 17 h']]){
+    const option=el('option',title);option.value=value;modeSelect.append(option);
+   }
+   modeSelect.value=worker.mode||'hours';modeLabel.append(modeSelect);
+   const modeSave=button('Enregistrer la règle',async()=>{
+    try{const saved=await api('/api/stock-watch/admin/worker','PATCH',{mode:modeSelect.value});keyMessage.textContent='Règle enregistrée : '+saved.schedule+'.';}catch(error){keyMessage.textContent=error.message;}
+   });
+   workerBox.append(modeLabel,modeSave,pair,revoke,keyArea,keyMessage);
+   content.replaceChildren(el('p','Consultation toutes les '+data.intervalMinutes+' minutes. Les connexions se font dans le navigateur du poste dédié ; aucun mot de passe ne lui est transmis par Portail+.','field-note'),workerBox);
    for(const [id,supplier] of Object.entries(data.suppliers)){
     const section=el('form','','stock-watch-supplier');section.autocomplete='off';
     const heading=el('h3',supplier.label),url=el('input');url.type='url';url.required=true;url.maxLength=500;url.placeholder='https://…';url.value=supplier.url||'';
-    const username=el('input');username.type='text';username.autocomplete='off';username.maxLength=250;username.placeholder=supplier.usernameConfigured?'Identifiant enregistré (laisser vide pour conserver)':'Saisir l’identifiant';username.required=!supplier.usernameConfigured;
-    const password=el('input');password.type='password';password.autocomplete='new-password';password.maxLength=1000;password.required=!supplier.passwordConfigured;password.placeholder=supplier.passwordConfigured?'Mot de passe enregistré (laisser vide pour conserver)':'Saisir le mot de passe';
+    const searchUrl=el('input');searchUrl.type='text';searchUrl.maxLength=500;searchUrl.placeholder='Adresse de recherche contenant {ean}';searchUrl.value=supplier.searchUrl||'';
+    const username=el('input');username.type='text';username.autocomplete='off';username.maxLength=250;username.placeholder=supplier.usernameConfigured?'Identifiant enregistré (laisser vide pour conserver)':'Saisir l’identifiant';username.required=false;
+    const password=el('input');password.type='password';password.autocomplete='new-password';password.maxLength=1000;password.required=false;password.placeholder=supplier.passwordConfigured?'Mot de passe enregistré (laisser vide pour conserver)':'Saisir le mot de passe';
     const field=(title,input)=>{const label=el('label',title);label.append(input);return label;};
-    const configured=el('p',supplier.passwordConfigured&&supplier.usernameConfigured?'Accès enregistrés — connexion non raccordée':'Accès non renseignés','field-note');
+    const connectionState={connected:'Dernier contrôle réussi',authentication_required:'Reconnexion nécessaire dans Chrome',error:'Vérification impossible',not_checked:'Pas encore vérifié'};
+    const configured=el('p',supplier.searchUrl?(connectionState[worker.suppliers?.[id]?.status]||'Adresse enregistrée — en attente du poste'):'Adresse de recherche à renseigner','field-note');
     const message=el('p','','status-line');message.setAttribute('role','status');
     const save=el('button','Enregistrer les accès','btn primary');save.type='submit';
     const clear=button('Effacer les accès',async()=>{
       if(!confirm('Supprimer les informations de connexion de ce grossiste ?'))return;
       clear.disabled=save.disabled=true;
-      try{await api('/api/stock-watch/admin/'+id,'DELETE');if(!dialog.isConnected)return;url.value=username.value=password.value='';username.required=password.required=true;username.placeholder='Saisir l’identifiant';password.placeholder='Saisir le mot de passe';configured.textContent='Accès non renseignés';message.textContent='Accès supprimés.';}
+      try{await api('/api/stock-watch/admin/'+id,'DELETE');if(!dialog.isConnected)return;url.value=searchUrl.value=username.value=password.value='';username.required=password.required=false;username.placeholder='Saisir l’identifiant';password.placeholder='Saisir le mot de passe';configured.textContent='Adresse de recherche à renseigner';message.textContent='Accès supprimés.';}
       catch(error){if(dialog.isConnected)message.textContent=error.message;}finally{clear.disabled=save.disabled=false;}
     });
-    section.append(heading,configured,field('Adresse de l’espace professionnel',url),field('Identifiant',username),field('Mot de passe',password),message,save,clear);
+    section.append(heading,configured,field('Adresse de l’espace professionnel',url),field('Adresse de recherche (remplacer le code par {ean})',searchUrl),field('Identifiant (facultatif, conservé dans le coffre)',username),field('Mot de passe (facultatif, conservé dans le coffre)',password),message,save,clear);
     section.onsubmit=async event=>{
      event.preventDefault();save.disabled=clear.disabled=true;message.textContent='';
      try{
-      const updated=await api('/api/stock-watch/admin/'+id,'PUT',{url:url.value,username:username.value,password:password.value});
-      if(!dialog.isConnected)return;url.value=updated.url;username.value=password.value='';username.required=password.required=false;username.placeholder='Identifiant enregistré (laisser vide pour conserver)';password.placeholder='Mot de passe enregistré (laisser vide pour conserver)';configured.textContent='Accès enregistrés — connexion non raccordée';message.textContent='Accès enregistrés.';
+      const updated=await api('/api/stock-watch/admin/'+id,'PUT',{url:url.value,searchUrl:searchUrl.value,username:username.value,password:password.value});
+      if(!dialog.isConnected)return;url.value=updated.url;searchUrl.value=updated.searchUrl||'';username.value=password.value='';username.required=password.required=false;username.placeholder='Identifiant enregistré (laisser vide pour conserver)';password.placeholder='Mot de passe enregistré (laisser vide pour conserver)';configured.textContent=updated.searchUrl?'Adresse enregistrée — en attente du prochain contrôle':'Adresse de recherche à renseigner';message.textContent='Accès enregistrés.';
      }catch(error){if(dialog.isConnected)message.textContent=error.message;}
      finally{save.disabled=clear.disabled=false;}
     };
@@ -75,7 +105,7 @@ export async function renderStockWatch({container,api,isAdmin,isCurrent}){
  function draw(data){
   if(!isCurrent())return;
   addForm.hidden=!data.canEdit;
-  summary.textContent=data.items.length+' produit'+(data.items.length!==1?'s':'')+' suivi'+(data.items.length!==1?'s':'')+' · Veille prévue toutes les '+data.intervalMinutes+' min (non activée)';
+  summary.textContent=data.items.length+' produit'+(data.items.length!==1?'s':'')+' suivi'+(data.items.length!==1?'s':'')+' · '+(data.monitoringActive?'Poste connecté · contrôle toutes les '+data.intervalMinutes+' min':data.workerOnline?'Poste connecté · veille en attente / en pause':'Veille en attente du poste Chrome')+' · '+(data.schedule||'Lundi–vendredi, 7 h–17 h');
   const table=el('table');const headers=table.createTHead().insertRow();
   for(const title of ['Code EAN / CIP','Médicament','OCP','CERP Astera',...(data.canEdit?['Actions']:[])]){
    const th=el('th',title);th.scope='col';headers.append(th);
