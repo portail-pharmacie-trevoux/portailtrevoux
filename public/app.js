@@ -170,6 +170,18 @@ function renderCalendarResults(data,container){
 }
 
 const q=s=>document.querySelector(s);
+// The version marker is emitted only by the Scalingo home template.
+const portalRelease=q('#home .bento-menu[data-portal-version]');
+if(portalRelease){
+  const version=portalRelease.dataset.portalVersion;
+  document.title='PORTAIL + HDS '+version+' — Pharmacie de Trévoux';
+  const footer=q('body > footer');
+  if(footer?.firstChild?.nodeType===Node.TEXT_NODE){
+    footer.firstChild.textContent=footer.firstChild.textContent.replace('PORTAIL + ·','PORTAIL + HDS · Version '+version+' ·');
+  }
+  if(footer)footer.title=portalRelease.dataset.portalRelease||'';
+}
+
 let session=null,people=[],editId=null,removeId=null,currentUniverse=null,universeViewRequest=0;
 let chuckMount=null,chuckUserId=null,chuckGeneration=0;
 function clearChuck(){chuckGeneration++;chuckMount?.destroy();chuckMount=null;chuckUserId=null;}

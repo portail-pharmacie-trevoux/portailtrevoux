@@ -118,6 +118,8 @@ test('Production checks identity, directory scope and opens authorized module ro
  const top=markup=>markup.slice(markup.indexOf('<body'),markup.indexOf('<div class="section-label"'));
  assert.equal(top(html),top(original));
  assert.match(html,/class="grid bento-menu"/);
+ assert.match(html,/data-portal-version="3\.1"/);
+ assert.match(html,/data-portal-release="Intégration de la tuile Produits en tension"/);
  assert.doesNotMatch(html,/id="organize-tiles"/);
  assert.match(html,/>Documents de référence<\/strong>/);
  assert.match(html,/>Commandes<\/strong>/);
