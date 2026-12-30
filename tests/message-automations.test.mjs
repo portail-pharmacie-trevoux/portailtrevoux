@@ -73,3 +73,31 @@ test('Automations admin: real API rejects collaborators and CSRF, revision confl
  assert.equal((await request('/builtin-rh','DELETE')).status,200);
  assert.equal(writes,1);
 });
+
+test('Per-job switch: admin and CSRF, revision locking, no config rewrite and no reactivation of past one-off jobs',async t=>{
+ const app=express();app.use(express.json());let role='employee',writes=0,audit=[];
+ const savedConfig={...config,audience:{mode:'users',userIds:[999],serviceIds:[]}};
+ const job={id:'custom-toggle',kind:'custom',name:'Fixture',enabled:true,revision:1,config:savedConfig,activation_at:'2026-01-01T10:00:00Z'};
+ const db={connect:async()=>({release(){},query:async(sql,params=[])=>{
+   if(sql.startsWith('SELECT * FROM message_automations'))return {rows:[{...job}]};
+   if(sql.startsWith('SELECT value FROM settings'))return {rows:[{value:'2026-01-01T00:00:00Z'}]};
+   if(sql.startsWith('UPDATE message_automations')){assert.match(sql,/SET enabled=\$2/);assert.doesNotMatch(sql,/config\s*=|name\s*=/);assert.match(sql,/CASE WHEN \$2 THEN now\(\) ELSE activation_at END/);writes++;job.enabled=params[1];job.revision++;return {rows:[{id:job.id,enabled:job.enabled,revision:job.revision}]};}
+   if(sql.startsWith('INSERT INTO message_automation_changes'))audit.push(params);
+   if(sql.startsWith('SELECT id FROM users'))throw Error('Toggle must not revalidate existing recipients');
+   return {rows:[]};
+ }})};
+ const pass=(req,res,next)=>next();
+ registerMessageAutomationAdmin({app,db,auth:(req,res,next)=>{req.auth={id:1,role};next();},ready:pass,admin:(req,res,next)=>role==='admin'?next():next(fail(403,'Admin')),csrf:(req,res,next)=>req.headers['x-csrf']==='ok'?next():next(fail(403,'CSRF')),fail,scalingoRuntime:true});
+ app.use((err,req,res,next)=>res.status(err.status||500).json({error:err.message}));
+ const server=app.listen(0,'127.0.0.1');t.after(()=>server.close());await new Promise(r=>server.once('listening',r));
+ const endpoint='http://127.0.0.1:'+server.address().port+'/api/news/automations/custom-toggle/status';
+ const patch=(enabled,revision,csrf='ok')=>fetch(endpoint,{method:'PATCH',headers:{'content-type':'application/json','x-csrf':csrf},body:JSON.stringify({enabled,revision})});
+ assert.equal((await patch(false,1)).status,403);role='admin';assert.equal((await patch(false,1,'bad')).status,403);assert.equal((await patch('false',1)).status,400);assert.equal(writes,0);
+ const off=await patch(false,1);assert.equal(off.status,200);assert.deepEqual(await off.json(),{id:job.id,enabled:false,revision:2,next:null});
+ assert.equal((await patch(true,1)).status,409);
+ const on=await patch(true,2);assert.equal(on.status,200);const state=await on.json();assert.equal(state.enabled,true);assert.equal(state.revision,3);assert(state.next);assert.equal(writes,2);
+ assert.equal((await patch(true,3)).status,200);assert.equal(writes,2);assert.deepEqual(job.config,savedConfig);assert.deepEqual(audit.map(a=>a[2]),['disable','enable']);
+ job.enabled=false;job.config={...savedConfig,frequency:'once',startDate:'2020-01-01'};
+ assert.equal((await patch(true,3)).status,400);assert.equal(writes,2);
+ job.kind='orders';assert.equal((await patch(false,3)).status,404);
+});

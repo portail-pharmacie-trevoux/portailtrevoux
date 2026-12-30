@@ -6,25 +6,71 @@ const notes={challenges:'Chaque destinataire reçoit uniquement ses challenges d
 const wallLabel=value=>value?value.slice(0,10).split('-').reverse().join('/')+' à '+value.slice(11,16):'—';
 export async function renderNewsAutomations({container,api,isCurrent=()=>true,readOnly=false}){
  let data=await api('/api/news/automations');if(!isCurrent())return;
- if(!document.querySelector('link[data-news-automations]')){const link=el('link');link.rel='stylesheet';link.href='/news-automations.css';link.setAttribute('data-news-automations','');document.head.append(link);}
- const status=el('p','','status-line'),runtimeBox=el('div','','news-automation-runtime'),editor=el('section'),list=el('div','','news-automation-list');status.setAttribute('role','status');
- container.replaceChildren(el('h3','Envois automatisés'),runtimeBox,...(readOnly?[]:[button('Ajouter une programmation',()=>edit(null),'btn primary')]),status,editor,list);
+ const styleUrl='/news-automations.css?v=20261230-switches';
+ const oldStyle=document.querySelector('link[data-news-automations]');
+ if(oldStyle){if(oldStyle.getAttribute('href')!==styleUrl)oldStyle.href=styleUrl;}
+ else{const link=el('link');link.rel='stylesheet';link.href=styleUrl;link.setAttribute('data-news-automations','');document.head.append(link);}
+ const status=el('p','','status-line'),runtimeBox=el('div','','news-automation-runtime'),newEditor=el('section','','news-automation-new-editor'),list=el('div','','news-automation-list');
+ status.setAttribute('role','status');newEditor.hidden=true;
+ const pendingToggles=new Set();let editing=null;
+ const add=button('Ajouter une programmation',()=>openEditor(null,newEditor,null),'btn primary');
+ container.replaceChildren(el('h3','Envois automatisés'),runtimeBox,...(readOnly?[]:[add]),status,newEditor,list);
  const targetLabel=job=>{const a=job.config.audience;if(a.mode==='default')return defaultLabels[job.kind];if(a.mode==='all')return 'Toute l’équipe';return a.mode==='users'?a.userIds.map(id=>data.people.find(p=>p.id===id)?.name||'Collaborateur inactif').join(', '):a.serviceIds.map(id=>data.services.find(s=>s.id===id)?.service||'Service indisponible').join(', ');};
+ function setExpanded(control,open){
+  if(!control)return;control.textContent=open?'−':'+';control.setAttribute('aria-expanded',String(open));
+ }
+ function closeEditor({discard=false,force=false}={}){
+  if(!editing)return true;
+  if(editing.busy&&!force)return false;
+  if(editing.dirty&&!discard&&!window.confirm('Fermer ces détails sans enregistrer les modifications ?'))return false;
+  setExpanded(editing.control,false);editing.host.replaceChildren();editing.host.hidden=true;editing=null;return true;
+ }
+ function openEditor(job,host,control){
+  if(editing?.host===host){closeEditor();return;}
+  if(!closeEditor())return;
+  editing={job,host,control,dirty:false,busy:false};host.hidden=false;setExpanded(control,true);edit(job,host,editing);
+ }
  function draw(){
   runtimeBox.replaceChildren();
   if(data.runtime){
    runtimeBox.append(el('h4',data.runtime.enabled?'Moteur d’envoi : actif':'Moteur d’envoi : en pause'),el('p','Contrôle toutes les 15 minutes, en heure de Paris. Les échéances antérieures à l’activation ou à la reprise ne sont pas renvoyées.','field-note'),el('p','Archivage automatique à l’expiration des messages (15 jours maximum, ou date prévue). Les messages sont conservés dans les archives, sans suppression.','field-note'));
    if(data.runtime.lastCheck)runtimeBox.append(el('p','Dernier contrôle : '+new Date(data.runtime.lastCheck).toLocaleString('fr-FR',{timeZone:'Europe/Paris'}),'field-note'));
-   if(!readOnly){const toggle=button(data.runtime.enabled?'Mettre en pause':'Activer les automatismes',async()=>{if(!window.confirm(data.runtime.enabled?'Mettre en pause les envois et l’archivage automatiques ?':'Activer les prochaines échéances sans renvoyer les anciennes ?'))return;toggle.disabled=true;try{await api('/api/news/automations/runtime','POST',{enabled:!data.runtime.enabled});await reload();status.textContent='État des automatismes mis à jour.';}catch(error){status.textContent=error.message;}finally{toggle.disabled=false;}});runtimeBox.append(toggle);}
+   // No global pause button in normal operation. If the engine was previously paused,
+   // keep a recovery action so that individual switches cannot misleadingly appear to send.
+   if(!readOnly&&!data.runtime.enabled){const resume=button('Réactiver le moteur d’envoi',async()=>{if(!closeEditor()||pendingToggles.size)return;resume.disabled=true;try{await api('/api/news/automations/runtime','POST',{enabled:true});await reload();status.textContent='Moteur d’envoi réactivé.';}catch(error){status.textContent=error.message;}finally{resume.disabled=false;}});runtimeBox.append(resume);}
   }else runtimeBox.append(el('p','Les horaires sont en heure de Paris.','field-note'));
-  list.replaceChildren();if(!data.jobs.length)list.append(el('p','Aucune programmation enregistrée.','field-note'));for(const job of data.jobs){const row=el('article','','news-automation-row'),info=el('div'),actions=el('div');
-   info.append(el('h4',job.name),el('p',(job.enabled?'● Actif':'○ Suspendu')+' · '+frequencies[job.config.frequency]+' · '+job.config.time+' · '+(job.config.monthEnd?'dernier jour du mois':'à partir du '+job.config.startDate.split('-').reverse().join('/'))),el('p','Destinataires : '+targetLabel(job)),el('p','Prochain envoi : '+wallLabel(job.next),'field-note'));
+  list.replaceChildren();if(!data.jobs.length)list.append(el('p','Aucune programmation enregistrée.','field-note'));
+  for(const [index,job] of data.jobs.entries()){
+   const row=el('article','','news-automation-row'),header=el('div','','news-automation-row-header'),info=el('div','','news-automation-row-info'),actions=el('div','','news-automation-actions'),detail=el('section','','news-automation-detail');
+   detail.id='news-automation-detail-'+index;detail.hidden=true;
+   const stateLine=el('div','','news-automation-state-line'),stateLabel=el('span','','news-automation-state-label'),timing=el('span',frequencies[job.config.frequency]+' · '+job.config.time+' · '+(job.config.monthEnd?'dernier jour du mois':'à partir du '+job.config.startDate.split('-').reverse().join('/')),'news-automation-timing');
+   const next=el('p','','field-note'),feedback=el('p','','status-line');feedback.setAttribute('role','status');feedback.hidden=true;
+   const toggle=button('',async()=>{
+    if(pendingToggles.has(job.id)||editing?.busy)return;
+    pendingToggles.add(job.id);toggle.disabled=true;feedback.hidden=true;
+    try{
+     const result=await api('/api/news/automations/'+encodeURIComponent(job.id)+'/status','PATCH',{enabled:!job.enabled,revision:job.revision});
+     if(!isCurrent())return;Object.assign(job,result);updateState();
+    }catch(error){if(isCurrent()){feedback.textContent=error.message;feedback.hidden=false;}}
+    finally{pendingToggles.delete(job.id);toggle.disabled=false;}
+   },'news-automation-switch');
+   toggle.setAttribute('role','switch');toggle.setAttribute('aria-label','Envoi automatique : '+job.name);
+   function updateState(){
+    stateLabel.textContent=job.enabled?'Actif':'Suspendu';stateLabel.classList.toggle('is-active',job.enabled);
+    toggle.textContent=job.enabled?'ON':'OFF';toggle.setAttribute('aria-checked',String(job.enabled));toggle.title=job.enabled?'Suspendre cet envoi':'Activer cet envoi';
+    next.textContent='Prochain envoi : '+wallLabel(job.next);
+   }
+   updateState();stateLine.append(stateLabel);if(!readOnly)stateLine.append(toggle);stateLine.append(timing);
+   info.append(el('h4',job.name),stateLine,el('p','Destinataires : '+targetLabel(job)),next);
    const last=data.history.find(r=>r.automation_id===job.id);if(last)info.append(el('p','Dernière échéance : '+String(last.occurrence).slice(0,10).split('-').reverse().join('/')+' · '+({sent:'Envoyé à '+last.recipient_count+' destinataire(s)',skipped:'Aucun destinataire ou aucune action à rappeler',failed:last.error||'Échec de l’envoi'}[last.status]),last.status==='failed'?'error':'field-note'));
-   if(!readOnly)actions.append(button('Modifier',()=>edit(job)));row.append(info,actions);list.append(row);
+   if(!readOnly){
+    const expand=button('+',()=>openEditor(job,detail,expand),'btn small news-automation-expand');expand.setAttribute('aria-label','Détails et modification : '+job.name);expand.setAttribute('aria-controls',detail.id);expand.setAttribute('aria-expanded','false');actions.append(expand);
+   }
+   header.append(info,actions);row.append(header,feedback,detail);list.append(row);
   }
  }
  async function reload(){data=await api('/api/news/automations');if(isCurrent())draw();}
- function edit(job){
+ function edit(job,host,session){
   const fresh=!job,config=job?.config||{frequency:'monthly',startDate:new Date().toLocaleDateString('en-CA',{timeZone:'Europe/Paris'}),time:'08:00',monthEnd:false,text:'',priority:'normal',canArchive:true,audience:{mode:'users',userIds:[],serviceIds:[]}};
   const form=el('form','','news-automation-form'),heading=el('h4',fresh?'Nouvelle programmation':job.name),name=el('input'),enabled=el('input'),frequency=el('select'),start=el('input'),time=el('input'),end=el('input'),audience=el('select'),people=el('fieldset'),services=el('fieldset'),text=el('textarea'),priority=el('select'),archive=el('input'),feedback=el('p','','status-line'),preview=el('pre','','news-automation-preview');
   name.required=true;name.maxLength=120;name.value=job?.name||'';enabled.type=end.type=archive.type='checkbox';enabled.checked=job?.enabled??false;end.checked=config.monthEnd;archive.checked=config.canArchive;
@@ -37,12 +83,12 @@ export async function renderNewsAutomations({container,api,isCurrent=()=>true,re
   for(const [items,box,selected]of [[data.people,people,selectedUsers],[data.services,services,selectedServices]])for(const item of items){const check=el('input'),label=el('label');check.type='checkbox';check.value=String(item.id);check.checked=selected.has(item.id);check.onchange=()=>check.checked?selected.add(item.id):selected.delete(item.id);label.append(check,el('span',item.service?item.service+' — '+(item.active?item.collaborator_name:'aucun référent actif'):item.name));box.append(label);}
   audience.onchange=()=>{people.hidden=audience.value!=='users';services.hidden=audience.value!=='services';};audience.onchange();
   for(const [value,label]of [['normal','Normale'],['important','Important']]){const o=el('option',label);o.value=value;priority.append(o);}priority.value=config.priority;
-  form.append(heading);field('Nom de la programmation',name);field('Programmation active',enabled);field('Fréquence',frequency);field('Date de départ / jour d’envoi',start);field('Heure de Paris',time);field('Utiliser le dernier jour du mois (mensuel, trimestriel ou annuel)',end);form.append(el('p','Si le jour choisi n’existe pas dans un mois, l’envoi a lieu le dernier jour de ce mois. Pour une seule fois, choisissez une date et une heure futures.','field-note'));field('Destinataires',audience);form.append(people,services);
+  if(fresh)form.append(heading);field('Nom de la programmation',name);if(fresh)field('Programmation active',enabled);field('Fréquence',frequency);field('Date de départ / jour d’envoi',start);field('Heure de Paris',time);field('Utiliser le dernier jour du mois (mensuel, trimestriel ou annuel)',end);form.append(el('p','Si le jour choisi n’existe pas dans un mois, l’envoi a lieu le dernier jour de ce mois. Pour une seule fois, choisissez une date et une heure futures.','field-note'));field('Destinataires',audience);form.append(people,services);
   if(notes[job?.kind])form.append(el('p',notes[job.kind],'field-note'));field('Texte du message — 500 caractères maximum',text);
   const variables=el('details');variables.append(el('summary','Variables disponibles'),el('p',data.variables.map(v=>'{'+v+'}').join(' · ')),el('p','{service} est renseigné pour les évaluations annuelles ; {emplacements} pour les zones merchandising libres.','field-note'));form.append(variables);field('Priorité',priority);field('Autoriser l’archivage du message',archive);
-  const payload=()=>({name:name.value,enabled:enabled.checked,revision:job?.revision,config:{frequency:frequency.value,startDate:start.value,time:time.value,monthEnd:end.checked,text:text.value,priority:priority.value,canArchive:archive.checked,audience:{mode:audience.value,userIds:[...selectedUsers],serviceIds:[...selectedServices]}}});
-  const save=el('button','Enregistrer','btn primary');save.type='submit';const cancel=button('Annuler',()=>editor.replaceChildren()),show=button('Aperçu du texte',async()=>{feedback.textContent='';try{const result=await api('/api/news/automations/preview','POST',payload());preview.textContent=result.text;preview.hidden=false;}catch(error){feedback.textContent=error.message;}});preview.hidden=true;feedback.setAttribute('role','status');form.append(preview,feedback,show,cancel,save);editor.replaceChildren(form);name.focus();
-  form.onsubmit=async e=>{e.preventDefault();if(save.disabled)return;save.disabled=true;cancel.disabled=true;show.disabled=true;feedback.textContent='Enregistrement…';try{await api('/api/news/automations'+(job?'/'+encodeURIComponent(job.id):''),job?'PUT':'POST',payload());if(!isCurrent())return;form.reset();feedback.textContent='Enregistré.';editor.replaceChildren();status.textContent='Programmation enregistrée.';await reload();}catch(error){feedback.textContent=error.message;}finally{save.disabled=cancel.disabled=show.disabled=false;}};
+  const payload=()=>({name:name.value,enabled:job?job.enabled:enabled.checked,revision:job?.revision,config:{frequency:frequency.value,startDate:start.value,time:time.value,monthEnd:end.checked,text:text.value,priority:priority.value,canArchive:archive.checked,audience:{mode:audience.value,userIds:[...selectedUsers],serviceIds:[...selectedServices]}}});
+  const save=el('button','Enregistrer','btn primary');save.type='submit';const cancel=button('Annuler',()=>closeEditor({discard:true})),show=button('Aperçu du texte',async()=>{feedback.textContent='';try{const result=await api('/api/news/automations/preview','POST',payload());preview.textContent=result.text;preview.hidden=false;}catch(error){feedback.textContent=error.message;}});preview.hidden=true;feedback.setAttribute('role','status');form.append(preview,feedback,show,cancel,save);host.replaceChildren(form);form.addEventListener('input',()=>{session.dirty=true;});form.addEventListener('change',()=>{session.dirty=true;});name.focus();
+  form.onsubmit=async e=>{e.preventDefault();if(save.disabled||pendingToggles.size)return;session.busy=true;save.disabled=true;cancel.disabled=true;show.disabled=true;feedback.textContent='Enregistrement…';try{await api('/api/news/automations'+(job?'/'+encodeURIComponent(job.id):''),job?'PUT':'POST',payload());if(!isCurrent())return;closeEditor({discard:true,force:true});status.textContent='Programmation enregistrée.';await reload();}catch(error){feedback.textContent=error.message;}finally{session.busy=false;save.disabled=cancel.disabled=show.disabled=false;}};
  }
  draw();
 }

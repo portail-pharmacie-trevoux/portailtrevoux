@@ -184,7 +184,7 @@ export async function renderNews({container,api,replyReminder=false,autoArchive=
       loading=true;
       area.textContent='Chargement des programmations…';
       try{
-        const {renderNewsAutomations}=await import('/news-automations.js?v=20261230-jobs');
+        const {renderNewsAutomations}=await import('/news-automations.js?v=20261230-switches');
         await renderNewsAutomations({container:area,api,isCurrent:()=>isCurrent()&&area.isConnected});
       }catch(error){if(isCurrent())area.textContent=error.message;}
       finally{loading=false;}

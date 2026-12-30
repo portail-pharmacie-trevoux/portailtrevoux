@@ -36,6 +36,29 @@ export function registerMessageAutomationAdmin({app,db,auth,ready,admin,csrf,fai
  }
  app.post('/api/news/automations',...write,(req,res)=>save(req,res,true));
  app.put('/api/news/automations/:id',...write,(req,res)=>save(req,res,false));
+ // State-only update: do not revalidate or rewrite a saved configuration when pausing it.
+ app.patch('/api/news/automations/:id/status',...write,async(req,res)=>{
+  const {enabled,revision}=req.body||{};
+  if(typeof enabled!=='boolean'||!Number.isSafeInteger(revision)||revision<1)throw fail(400,'État ou version invalide. Actualisez la programmation.');
+  const client=await db.connect();
+  try{
+   await client.query('BEGIN');
+   await client.query('SELECT pg_advisory_xact_lock(78451025)');
+   const before=(await client.query('SELECT * FROM message_automations WHERE id=$1 AND deleted_at IS NULL FOR UPDATE',[req.params.id])).rows[0];
+   if(!before||(scalingoRuntime&&before.kind==='orders'))throw fail(404,'Programmation introuvable.');
+   if(before.revision!==revision)throw fail(409,'Cette programmation a changé. Actualisez-la avant de modifier son état.');
+   let row={id:before.id,enabled:before.enabled,revision:before.revision};
+   if(enabled!==before.enabled){
+    if(enabled&&before.config.frequency==='once'&&before.config.startDate+'T'+before.config.time+':00'<=parisWall())throw fail(400,'Cette échéance est déjà passée. Modifiez la date avant de réactiver cet envoi unique.');
+    row=(await client.query('UPDATE message_automations SET enabled=$2,updated_by=$3,revision=revision+1,activation_at=CASE WHEN $2 THEN now() ELSE activation_at END,updated_at=now() WHERE id=$1 RETURNING id,enabled,revision',[before.id,enabled,req.auth.id])).rows[0];
+    await client.query('INSERT INTO message_automation_changes(automation_id,actor_id,action,before_value,after_value) VALUES($1,$2,$3,$4::jsonb,$5::jsonb)',[before.id,req.auth.id,enabled?'enable':'disable',JSON.stringify({enabled:before.enabled}),JSON.stringify({enabled})]);
+   }
+   const runtime=scalingoRuntime?await readAutomationRuntime(client):null;
+   const next=row.enabled&&(!runtime||runtime.enabled)?automationOccurrence(before.config,new Date(),true)?.wall||null:null;
+   await client.query('COMMIT');res.set('Cache-Control','no-store').json({...row,next});
+  }catch(error){await client.query('ROLLBACK');throw error;}finally{client.release();}
+ });
+
  app.delete('/api/news/automations/:id',...write,async(req,res)=>{
   const revision=req.body?.revision;
   if(!Number.isSafeInteger(revision)||revision<1)throw fail(400,'Version invalide. Actualisez la programmation.');
