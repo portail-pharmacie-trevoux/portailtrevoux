@@ -339,7 +339,7 @@ async function openUniverse(name,{menuRoot=false}={}){
     q('#content').replaceChildren(status);
     const isCurrent=()=>request===universeViewRequest&&currentUniverse===name&&status.isConnected&&!!session;
     try{
-      const {renderStockWatch}=await import('/stock-watch.js?v=20261230-products');
+      const {renderStockWatch}=await import('/stock-watch.js?v=20261231-progressive');
       if(isCurrent()){
         const view=node('section');
         q('#content').replaceChildren(view);
@@ -1277,3 +1277,4 @@ function renderHomeAgenda(data){
   }
   block.setAttribute('aria-label','Agenda du jour et rappels personnels : '+events.map(label).join('; '));tile.append(block);
 }
+

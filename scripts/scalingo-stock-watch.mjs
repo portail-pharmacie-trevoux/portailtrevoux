@@ -92,7 +92,7 @@ export function registerScalingoStockWatch(gate,db,config){
   });
  };
  const readConfig=async()=>Object.fromEntries(await Promise.all(Object.keys(names).map(async id=>[id,publicVault(id,await readVault(db,config,id))])));
- router.get('/',async(req,res)=>{const m=await monitoring();res.json({items:await list(),intervalMinutes:watchIntervalMinutes,monitoringActive:m.monitoringActive,workerOnline:m.online,withinSchedule:m.withinSchedule,schedule:m.schedule,lastCompletedAt:m.lastCompletedAt,supplierChecks:m.suppliers,canEdit:canModify(req.stockUser,stockUniverse)});});
+ router.get('/',async(req,res)=>{const m=await monitoring();res.json({items:await list(),intervalMinutes:watchIntervalMinutes,monitoringActive:m.monitoringActive,workerOnline:m.online,withinSchedule:m.withinSchedule,schedule:m.schedule,lastCompletedAt:m.lastCompletedAt,lastSeenAt:m.lastSeenAt,lastReportAt:m.lastReportAt,lastCycle:m.lastCycle,supplierChecks:m.suppliers,canEdit:canModify(req.stockUser,stockUniverse)});});
  router.post('/items',edit,json,async(req,res)=>{
   const ean=typeof req.body?.ean==='string'?req.body.ean.trim():'',label=typeof req.body?.label==='string'?req.body.label.trim():'';
   if(!validEan(ean))throw fail(400,'Saisissez un code EAN/CIP à 13 chiffres avec une clé de contrôle valide.');
@@ -151,3 +151,4 @@ export function mountScalingoStockWatch(app,db,config,{isPaused=()=>false}={}){
  registerScalingoStockWatch(gate,db,config);
  gate.use(app);return gate;
 }
+

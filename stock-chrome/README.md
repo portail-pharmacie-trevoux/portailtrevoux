@@ -15,7 +15,7 @@
 
 ## Fonctionnement / limites
 
-- Toutes les dix minutes (créneaux contrôlés par Scalingo, heure de Paris si une plage horaire est choisie).
+- Toutes les dix minutes (créneaux contrôlés par Scalingo, heure de Paris si une plage horaire est choisie). Depuis la version 1.0.2, les résultats sont transmis produit par produit dès que possible, la priorité va aux références non contrôlées ou les plus anciennes et les échecs restent visibles dans le tableau de bord. Une liste très longue ou un grossiste lent peut nécessiter plusieurs créneaux ; aucun résultat n'est présumé disponible en cas d'erreur.
 - Chrome doit rester **en cours d'exécution** et le poste éveillé. Le démarrage Windows optionnel le relance dans une session utilisateur connectée, au maximum quelques minutes après sa fermeture. Il ne fonctionne pas PC éteint, en veille prolongée ou session Windows fermée. Pour désactiver les relances, exécuter `Arreter_demarrage_Windows.cmd` et désactiver la veille dans l'extension. Le tableau de bord peut être fermé dans le mode « Chrome ouvert ». Dans les modes « onglet ouvert », le tableau de bord Portail+ doit rester ouvert. Une conversation ChatGPT n'est pas nécessaire.
 - Les onglets de consultation sont dédiés ; ne pas les réutiliser pour passer des commandes. Si un onglet est bloqué ou hors du domaine de recherche, le fermer puis rouvrir le grossiste depuis le tableau de bord.
 - Les sessions Chrome locales restent sous le contrôle du professionnel. En cas de renouvellement de session/OTP, reconnecter le grossiste dans l'onglet dédié. Le code n'automatise ni mot de passe, ni MFA, ni CAPTCHA ; il ne collecte pas de cookies ou de page brute. Il n'effectue ni achat ni ajout panier. Il s'arrête sur tout résultat non reconnu.

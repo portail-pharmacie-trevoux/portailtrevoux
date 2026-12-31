@@ -13,7 +13,7 @@ async function call(config,path,body){
  const u=originOf(config.portal)+'/api/stock-watch/worker/'+path;
  if(!await chrome.permissions.contains({origins:[originOf(config.portal)+'/*']}))throw Error('Autorisation Portail+ manquante');
  const response=await fetch(u,{method:'POST',headers:{Authorization:'Bearer '+config.pairingKey,'Content-Type':'application/json'},redirect:'error',cache:'no-store',credentials:'omit',signal:AbortSignal.timeout(20000),...(body===undefined?{}:{body:JSON.stringify(body)})});
- if(!response.ok)throw Error(response.status===401?'Clé révoquée ou invalide':response.status===409?'Contrôle expiré':"Portail+ indisponible");
+ if(!response.ok)throw Error(response.status===401?'Clé révoquée ou invalide':response.status===409?'Contrôle expiré':response.status===400?'Résultat refusé (400)':"Portail+ indisponible ("+response.status+")");
  return response.json();
 }
 function verifySupplier(id,s,ean){
@@ -38,8 +38,8 @@ async function newStockTab(id,s,{active=false}={}){
 function isSearchPage(actual,expected){
  try{const a=new URL(actual),b=new URL(expected);return a.origin===b.origin&&a.pathname===b.pathname&&(b.pathname!=='/ART415'||a.searchParams.get('rech')===b.searchParams.get('rech'));}catch{return false;}
 }
-async function check(id,s,ean,deadline){
- const result=status=>({ean,status,checkedAt:new Date().toISOString()});
+async function check(id,s,ean,deadline,clock){
+ const result=status=>({ean,status,checkedAt:new Date(clock()).toISOString()});
  try{
   const target=verifySupplier(id,s,ean);
   if(!await permitted(s))return result('error');
@@ -49,8 +49,8 @@ async function check(id,s,ean,deadline){
   // If the user is at an SSO/OTP screen, never redirect, inspect or fill it.
   if(!tab.url||!s.origins.includes(originOf(tab.url)))return result('authentication_required');
   await chrome.tabs.update(tab.id,{url:target});let clicked=false;
-  const stop=Math.min(deadline,Date.now()+25000);
-  while(Date.now()<stop){
+  const stop=Math.min(deadline,performance.now()+25000);
+  while(performance.now()<stop){
    await pause(600);
    tab=await chrome.tabs.get(tab.id);
    if(tab.status==='loading')continue;
@@ -75,26 +75,54 @@ async function tick(){
   const config=await store();if(!config.enabled||!config.portal||!config.pairingKey)return;
   const {task,withinSchedule,schedule}=await call(config,'tasks',{dashboardOpen:await dashboardOpen()});
   await chrome.storage.session.set({schedule});
-  if(!task){await errorMsg(withinSchedule?'En attente du prochain contrôle.':'Hors horaires de veille.');return;}
-  const deadline=Math.min(Date.parse(task.expiresAt)-5000,Date.now()+240000),results=[],blocked={};
-  if(deadline<=Date.now())return;
+  if(!task){
+   const {lastMessage}=await state();
+   if(!withinSchedule)await errorMsg('Hors horaires de veille.');
+   else if(!lastMessage||lastMessage==='Hors horaires de veille.')await errorMsg('En attente du prochain contrôle.');
+   else if(lastMessage.startsWith('Contrôle en cours'))await errorMsg('Cycle précédent interrompu — en attente du prochain contrôle.');
+   return;
+  }
+  // Use the server's clock plus elapsed monotonic time; a Windows clock offset
+  // must not invalidate all observations. Old servers still accept the legacy batch.
+  const start=performance.now(),serverStamp=Date.parse(task.serverTime),clock=()=>Number.isFinite(serverStamp)?serverStamp+performance.now()-start:Date.now();
+  const remaining=Date.parse(task.expiresAt)-clock();
+  const deadline=start+Math.min(240000,remaining-25000),results=[],blocked={};
+  const streaming=task.reportMode==='partial-v1';
+  let done=0,failed=0,lastError='';
+  if(deadline<=start){await errorMsg('Créneau trop court — en attente du prochain contrôle.');return;}
+  await errorMsg('Contrôle en cours : 0 / '+task.items.length+' produit(s).');
   for(const ean of task.items){
-   if(Date.now()>deadline||!await stillRunning(task))break;
+   if(performance.now()>deadline||!await stillRunning(task))break;
    const observations={};
    for(const id of ids){
-    if(!task.suppliers[id]||Date.now()>deadline||!await stillRunning(task))continue;
+    if(!task.suppliers[id]||performance.now()>deadline||!await stillRunning(task))continue;
     if(blocked[id]){
-     observations[id]={ean,status:blocked[id],checkedAt:new Date().toISOString()};continue;
+     observations[id]={ean,status:blocked[id],checkedAt:new Date(clock()).toISOString()};continue;
     }
-    const observation=await check(id,task.suppliers[id],ean,deadline);
+    const observation=await check(id,task.suppliers[id],ean,deadline,clock);
     if(observation.status==='authentication_required')blocked[id]=observation.status;
-    observations[id]=observation;
+    // Never submit an observation stamped outside the authorized lease.
+    if(Date.parse(observation.checkedAt)<=Date.parse(task.expiresAt))observations[id]=observation;
    }
-   if(Object.keys(observations).length)results.push({ean,observations});
+   if(!await stillRunning(task))break;
+   if(Object.keys(observations).length){
+    const row={ean,observations};
+    if(streaming){
+     try{
+      const report=await call(config,'report',{id:task.id,partial:true,results:[row]});
+      done+=report.processed||0;failed+=report.failed||0;
+      if(report.failed)lastError='Enregistrement refusé pour un produit';
+     }catch(e){failed++;lastError=e.message||'Transmission impossible';}
+    }else results.push(row);
+   }
+   await errorMsg('Contrôle en cours : '+(streaming?done:results.length)+' / '+task.items.length+' produit(s)'+(failed?' — '+failed+' en échec.':'.'));
   }
-  if(!await stillRunning(task)){await errorMsg('Veille en pause. Aucun résultat transmis.');return;}
-  await call(config,'report',{id:task.id,results});
-  await errorMsg('Contrôle terminé : '+new Date().toLocaleTimeString('fr-FR')+(Object.keys(blocked).length?' — vérifier les connexions grossistes.':''));
+  if(!await stillRunning(task)){await errorMsg('Veille en pause.'+(done?' '+done+' résultat(s) déjà transmis.':''));return;}
+  try{
+   const report=await call(config,'report',{id:task.id,results:streaming?[]:results});
+   if(!streaming){done=report.processed||0;failed=report.failed||0;}
+   await errorMsg('Contrôle terminé : '+new Date().toLocaleTimeString('fr-FR')+' — '+done+' / '+task.items.length+' produit(s) transmis'+(failed?' ; '+failed+' échec(s)'+(lastError?' ('+lastError+')':''):'')+(Object.keys(blocked).length?' — vérifier les connexions grossistes.':'.'));
+  }catch(e){await errorMsg('Cycle interrompu : '+done+' / '+task.items.length+' produit(s) déjà transmis — '+(e.message||'erreur de connexion'));}
  }catch(e){await errorMsg('Veille interrompue : '+(e.message||'erreur de connexion'));}
  finally{busy=false;}
 }
@@ -125,3 +153,4 @@ chrome.runtime.onMessage.addListener((message,sender,send)=>{
   throw Error('Action inconnue');
  })().then(send,e=>send({error:e.message||'Connexion impossible'}));return true;
 });
+

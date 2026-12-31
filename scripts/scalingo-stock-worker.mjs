@@ -76,7 +76,7 @@ export async function readWorkerStatus(db,now=new Date(),{configuredSuppliers}={
   const status=sameConfig&&['connected','error','authentication_required'].includes(previous?.status)?previous.status:configured?'not_checked':'not_configured';
   return [id,{status,checkedAt:sameConfig?validDate(previous?.checkedAt):null,lastSuccessAt:sameConfig?successfulAt(previous):null}];
  }));
- const mode=modeOf(s);return {paired:!!s.tokenHash,online,mode,dashboardOpen:s.dashboardOpen===true,withinSchedule:workerSlot(now,mode,s.dashboardOpen===true)!==null,lastSeenAt:s.lastSeenAt||null,lastCompletedAt:s.lastCompletedAt||null,suppliers,schedule:modes[mode]};
+ const mode=modeOf(s);return {paired:!!s.tokenHash,online,mode,dashboardOpen:s.dashboardOpen===true,withinSchedule:workerSlot(now,mode,s.dashboardOpen===true)!==null,lastSeenAt:s.lastSeenAt||null,lastCompletedAt:s.lastCompletedAt||null,lastReportAt:s.lastReportAt||null,lastCycle:s.lastCycle||null,suppliers,schedule:modes[mode]};
 }
 export async function claimStockTasks(db,raw,{getSuppliers,now=new Date(),setup=false,dashboardOpen=false}){
  // Verify before acquiring the write lock; unauthenticated callers cannot
@@ -92,15 +92,21 @@ export async function claimStockTasks(db,raw,{getSuppliers,now=new Date(),setup=
    await write(c,next);return {task:null,withinSchedule:slot!==null,mode,schedule:modes[mode]};
   }
   const {rows}=await c.query('SELECT key,value FROM settings WHERE left(key,$1)=$2 ORDER BY key',[itemPrefix.length,itemPrefix]);
-  const items=rows.map(({key,value})=>({ean:key.slice(itemPrefix.length),addedAt:JSON.parse(value).addedAt})).filter(i=>validStockEan(i.ean)&&Number.isFinite(Date.parse(i.addedAt)));
+  // Prioritize never-checked and oldest attempts, so a long list cannot starve later references.
+  const items=rows.map(({key,value})=>{
+   const item=JSON.parse(value);
+   const oldest=Math.min(...ids.filter(id=>suppliers[id]).map(id=>Date.parse(item.stockObservations?.[id]?.checkedAt)||0));
+   return {ean:key.slice(itemPrefix.length),addedAt:item.addedAt,oldest};
+  }).filter(i=>validStockEan(i.ean)&&Number.isFinite(Date.parse(i.addedAt)))
+   .sort((a,b)=>a.oldest-b.oldest||Date.parse(a.addedAt)-Date.parse(b.addedAt)||a.ean.localeCompare(b.ean)).map(({ean,addedAt})=>({ean,addedAt}));
   // A new task supersedes any previous one; never replay a missed slot.
   next.lastSlot=slot;
   const leaseId=token(),endsAt=(slot+1)*interval;
   if(!items.length){await write(c,{...next,lease:null});return {task:null,withinSchedule:true,mode,schedule:modes[mode]};}
   const lease={id:leaseId,issuedAt:stamp,expiresAt:new Date(endsAt).toISOString(),items,
    suppliers:Object.fromEntries(ids.filter(id=>suppliers[id]).map(id=>[id,supplierSignature(suppliers[id])]))};
-  await write(c,{...next,lease});
-  return {task:{id:leaseId,expiresAt:lease.expiresAt,items:items.map(i=>i.ean),suppliers,requiresDashboard:mode!=='hours'},withinSchedule:true,mode,schedule:modes[mode]};
+  await write(c,{...next,lease,lastCycle:{processed:0,failed:0,expected:items.length,final:false}});
+  return {task:{id:leaseId,expiresAt:lease.expiresAt,items:items.map(i=>i.ean),suppliers,requiresDashboard:mode!=='hours',reportMode:'partial-v1',serverTime:stamp},withinSchedule:true,mode,schedule:modes[mode]};
  });
 }
 const allowedStatuses=['available','unavailable','error','authentication_required'];
@@ -108,9 +114,15 @@ export async function reportStockTasks(db,raw,body,{getSuppliers,allowRecipient,
  const s=await read(db);authorized(s,raw);
  const lease=s.lease,issued=Date.parse(lease?.issuedAt),expires=Date.parse(lease?.expiresAt);
  if(!lease||typeof body?.id!=='string'||body.id!==lease.id||!Number.isFinite(issued)||now.getTime()>expires+30000)throw fail(409,'Contrôle expiré. Attendez le prochain créneau.');
- if(!Array.isArray(body.results)||body.results.length>lease.items.length)throw fail(400,'Résultats invalides.');
+ if(!Array.isArray(body.results)||body.results.length>lease.items.length||(body.partial!==undefined&&typeof body.partial!=='boolean'))throw fail(400,'Résultats invalides.');
+ const partial=body.partial===true;
  const items=new Map(lease.items.map(i=>[i.ean,i])),seen=new Set(),suppliers=await getSuppliers(db),output=[];
- const summary=Object.fromEntries(ids.filter(id=>lease.suppliers[id]).map(id=>[id,{status:'not_checked',checkedAt:null,lastSuccessAt:null,signature:lease.suppliers[id]}]));
+ const rank={not_checked:0,connected:1,error:2,authentication_required:3};
+ const summarize=(summary,id,obs)=>{
+  const verified=obs.verified,status=verified?'connected':obs.rawStatus;
+  const current=summary[id]||{status:'not_checked',checkedAt:null,lastSuccessAt:null,signature:lease.suppliers[id]};
+  summary[id]={...current,status:rank[status]>=rank[current.status]?status:current.status,checkedAt:latestDate(current.checkedAt,obs.checkedAt),lastSuccessAt:verified?latestDate(current.lastSuccessAt,obs.checkedAt):current.lastSuccessAt};
+ };
  // Validate the entire payload before writing any observations.
  for(const row of body.results){
   if(!row||!items.has(row.ean)||seen.has(row.ean)||!row.observations||typeof row.observations!=='object'||Array.isArray(row.observations))throw fail(400,'Référence ou résultat invalide.');
@@ -121,30 +133,44 @@ export async function reportStockTasks(db,raw,body,{getSuppliers,allowRecipient,
    if(!ids.includes(id)||!lease.suppliers[id]||!obs||!allowedStatuses.includes(obs.status)||obs.ean!==row.ean||!Number.isFinite(when)||when<issued||when>expires||when>now.getTime()+1000)throw fail(400,'Observation invalide.');
    if(supplierSignature(suppliers[id])!==lease.suppliers[id])continue; // access changed in admin
    const checkedAt=new Date(when).toISOString(),verified=['available','unavailable'].includes(obs.status);
-   observations[id]={ean:row.ean,checkedAt,verified,status:verified?obs.status:'error'};
-   const current=summary[id],status=verified?'connected':obs.status;
-   // An error or expired session takes precedence over a successful check.
-   const rank={not_checked:0,connected:1,error:2,authentication_required:3};
-   summary[id]={...current,status:rank[status]>=rank[current.status]?status:current.status,checkedAt:latestDate(current.checkedAt,checkedAt),lastSuccessAt:verified?latestDate(current.lastSuccessAt,checkedAt):current.lastSuccessAt};
+   observations[id]={ean:row.ean,checkedAt,verified,status:verified?obs.status:'error',rawStatus:obs.status};
   }
   if(Object.keys(observations).length)output.push({ean:row.ean,expectedAddedAt:items.get(row.ean).addedAt,observations});
  }
  if(typeof allowRecipient!=='function')throw fail(503,'Annuaire de production non disponible.');
- for(const item of output)await record(db,{...item,allowRecipient,now});
- // Each watch row and its messages have their own atomic lock/deduplication.
+ // Each product is independent. A failed message/DB operation must not prevent
+ // subsequent products from being saved. A failed product is retried in the next cycle.
+ const successful=[],failed=[];
+ for(const item of output){
+  try{
+   const observations=Object.fromEntries(Object.entries(item.observations).map(([id,{rawStatus,...obs}])=>[id,obs]));
+   await record(db,{...item,observations,allowRecipient,now});successful.push(item);
+  }catch(error){
+   failed.push(item.ean);
+   // Only a generic diagnostic and optional SQLSTATE; never request bodies, tokens or user data.
+   console.warn('[stock-watch] product report failed',/^[0-9A-Z]{5}$/.test(error?.code||'')?error.code:'record_failed');
+  }
+ }
+ // Accumulate partial reports for a single lease without closing it early.
  // Token rotation or a newer lease cannot be overwritten by this report.
  await transaction(db,async(c,current)=>{
   authorized(current,raw);
   if(current.lease?.id===lease.id){
-   const history={...current.suppliers};
+   const history={...current.suppliers},summary={...current.lease.summary};
+   const processedEans=new Set(current.lease.processedEans||[]),failedEans=new Set(current.lease.failedEans||[]);
+   for(const ean of failed)if(!processedEans.has(ean))failedEans.add(ean);
+   for(const item of successful){
+    processedEans.add(item.ean);failedEans.delete(item.ean);
+    for(const [id,obs] of Object.entries(item.observations))summarize(summary,id,obs);
+   }
    for(const [id,check] of Object.entries(summary)){
-    // An empty/partial cycle is not an observation. Keep the prior timestamps.
     if(!check.checkedAt)continue;
     const previous=history[id],sameConfig=!previous?.signature||previous.signature===check.signature;
     history[id]={...check,lastSuccessAt:latestDate(check.lastSuccessAt,sameConfig?successfulAt(previous):null)};
    }
-   await write(c,{...current,lastSeenAt:now.toISOString(),lastCompletedAt:now.toISOString(),suppliers:history,lease:null});
+   const lastCycle={processed:processedEans.size,failed:failedEans.size,expected:lease.items.length,final:!partial};
+   await write(c,{...current,lastSeenAt:now.toISOString(),...(output.length?{lastReportAt:now.toISOString()}:{}),...(!partial?{lastCompletedAt:now.toISOString()}:{}),lastCycle,suppliers:history,lease:partial?{...current.lease,summary,processedEans:[...processedEans],failedEans:[...failedEans]}:null});
   }
  });
- return {ok:true,processed:output.length};
+ return {ok:true,processed:successful.length,failed:failed.length};
 }

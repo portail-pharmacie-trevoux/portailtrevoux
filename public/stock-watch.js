@@ -15,7 +15,8 @@ export async function renderStockWatch({container,api,isAdmin,isCurrent}){
  const controls=el('div','','stock-watch-controls');
  const tableWrap=el('div','','stock-watch-table');
  const summary=el('p','','stock-watch-summary');
- container.replaceChildren(controls,summary,status,tableWrap);
+ const activity=el('p','','field-note');activity.setAttribute('role','status');
+ container.replaceChildren(controls,summary,activity,status,tableWrap);
  let pending=false;
  const run=async(action)=>{
   if(pending||!isCurrent())return;pending=true;
@@ -50,7 +51,8 @@ export async function renderStockWatch({container,api,isAdmin,isCurrent}){
    const data=await api('/api/stock-watch/admin');if(!isCurrent()||!dialog.isConnected)return;
    const worker=data.worker||{},workerBox=el('section','','stock-watch-supplier');
    workerBox.append(el('h3','Poste de surveillance Chrome'),el('p',worker.schedule||'Du lundi au vendredi, 07 h 00 – 17 h 00 (heure de Paris)','field-note'),
-    el('p',(worker.online?'Poste connecté':worker.paired?'Poste hors ligne':'Poste non associé')+' · Dernier passage : '+formatDate(worker.lastSeenAt)+' · Dernier contrôle : '+formatDate(worker.lastCompletedAt),'field-note'));
+    el('p',(worker.online?'Poste connecté':worker.paired?'Poste hors ligne':'Poste non associé')+' · Dernier passage : '+formatDate(worker.lastSeenAt)+' · Dernier contrôle : '+formatDate(worker.lastCompletedAt),'field-note'),
+    el('p','Dernier résultat reçu : '+formatDate(worker.lastReportAt)+(worker.lastCycle?' · '+worker.lastCycle.processed+'/'+worker.lastCycle.expected+' produit(s) enregistrés'+(worker.lastCycle.failed?' · '+worker.lastCycle.failed+' échec(s)':''):''),'field-note'));
    const keyMessage=el('p','','status-line');keyMessage.setAttribute('role','status');
    const keyArea=el('div');const keyInput=el('input');keyInput.type='password';keyInput.readOnly=true;keyInput.setAttribute('aria-label','Clé d’association du poste');keyArea.hidden=true;
    const showKey=button('Afficher / masquer',()=>{keyInput.type=keyInput.type==='password'?'text':'password';});
@@ -115,6 +117,9 @@ export async function renderStockWatch({container,api,isAdmin,isCurrent}){
   if(!isCurrent())return;
   addForm.hidden=!data.canEdit;
   summary.textContent=data.items.length+' produit'+(data.items.length!==1?'s':'')+' suivi'+(data.items.length!==1?'s':'')+' · '+(data.monitoringActive?'Poste connecté · contrôle toutes les '+data.intervalMinutes+' min':data.workerOnline?'Poste connecté · veille en attente / en pause':'Veille en attente du poste Chrome')+' · '+(data.schedule||'Lundi–vendredi, 7 h–17 h');
+  const lastResult=data.lastReportAt||data.lastCompletedAt;
+  const stale=data.workerOnline&&data.withinSchedule&&(!lastResult||Date.now()-Date.parse(lastResult)>data.intervalMinutes*2*60000);
+  activity.textContent='Dernier passage : '+formatDate(data.lastSeenAt)+' · Dernier résultat reçu : '+formatDate(lastResult)+(data.lastCycle?' · '+data.lastCycle.processed+'/'+data.lastCycle.expected+' produit(s) enregistrés'+(data.lastCycle.failed?' · '+data.lastCycle.failed+' échec(s)':''):'')+(stale?' · Attention : aucun résultat récent malgré le poste connecté.':'');
   const table=el('table');const headers=table.createTHead().insertRow();
   for(const title of ['Code EAN / CIP','Médicament','OCP','CERP Astera',...(data.canEdit?['Actions']:[])]){
    const th=el('th',title);th.scope='col';const id=title==='OCP'?'ocp':title==='CERP Astera'?'cerp':null;if(id)lastConsultation(th,data.supplierChecks?.[id]);headers.append(th);
@@ -134,7 +139,21 @@ export async function renderStockWatch({container,api,isAdmin,isCurrent}){
   if(!data.items.length){const cell=body.insertRow().insertCell();cell.colSpan=data.canEdit?5:4;cell.textContent='Aucun produit suivi pour le moment.';}
   tableWrap.replaceChildren(table);
  }
- async function load(){const data=await api('/api/stock-watch');if(isCurrent())draw(data);}
+ let loadRevision=0;
+ async function load(){const revision=++loadRevision,data=await api('/api/stock-watch');if(isCurrent()&&revision===loadRevision)draw(data);}
+ // The view refreshes itself without mutating tasks, submitted forms or admin settings.
+ // Do not keep polling after navigation or while an admin dialog is open.
+ function scheduleRefresh(){
+  setTimeout(async()=>{
+   if(!isCurrent())return;
+   if(!pending&&!container.querySelector('dialog[open]')&&document.visibilityState!=='hidden'){
+    try{await load();}catch{if(isCurrent())activity.textContent='Actualisation temporairement impossible. Réessai automatique dans 30 secondes.';}
+   }
+   if(isCurrent())scheduleRefresh();
+  },30000);
+ }
  addForm.hidden=true;status.textContent='Chargement…';
  try{await load();if(isCurrent())status.textContent='';}catch(error){if(isCurrent())status.textContent=error.message;}
+ if(isCurrent())scheduleRefresh();
 }
+
