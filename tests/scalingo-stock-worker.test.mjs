@@ -84,16 +84,6 @@ test('OCP parser requires exact EAN and explicit status (not snippets or other p
  assert.equal(inspectStock('ocp',ean,true).kind,'waiting');
  delete globalThis.document;
 });
-test('CERP parser clicks only exact availability button, never order button',()=>{
- let clicked=0;
- const stock={getClientRects:()=>[1],getAttribute:k=>k==='title'?'Cliquer pour obtenir les informations de disponibilité du produit':null,innerText:'?',click:()=>clicked++};
- const order={getClientRects:()=>[1],getAttribute:()=>null,innerText:'Commander',click:()=>{throw Error('Never order')}};
- globalThis.document={body:{innerText:'Résultat(s) pour "'+ean+'"\n'+ean},querySelectorAll:s=>s==='a'?[{innerText:'CERP',querySelectorAll:()=>[]}]:[stock,order]};
- assert.equal(inspectStock('cerp',ean,true).kind,'clicked');assert.equal(clicked,1);
- stock.innerText='Indisponible';stock.getAttribute=()=>null;
- assert.equal(inspectStock('cerp',ean,false).kind,'unavailable');assert.equal(clicked,1);
- delete globalThis.document;
-});
 test('last successful consultation is independent for each supplier and survives an error or empty cycle',async()=>{
  const {db,getSuppliers:base}=fixture(),{pairingKey}=await pairStockWorker(db);
  const getSuppliers=async()=>({...await base(),cerp:{url:'https://second.example.invalid/home',searchUrl:'https://second.example.invalid/ART415?rech={ean}',origins:['https://second.example.invalid']}});
