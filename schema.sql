@@ -90,6 +90,7 @@ CREATE TABLE IF NOT EXISTS team_message_recipients (
  archived BOOLEAN NOT NULL DEFAULT FALSE,
  PRIMARY KEY(message_id,user_id)
 );
+ALTER TABLE team_messages ADD COLUMN IF NOT EXISTS sender_hidden_at TIMESTAMPTZ;
 CREATE INDEX IF NOT EXISTS team_messages_created_at ON team_messages(created_at);
 CREATE INDEX IF NOT EXISTS team_message_recipients_user ON team_message_recipients(user_id,message_id DESC);
 

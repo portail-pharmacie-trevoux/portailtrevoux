@@ -29,6 +29,7 @@ import {registerScalingoTemperaturePreview,isTemperatureImport,isScalingoTempera
 import {isScalingoQualityErrorRoute} from './scalingo-quality-errors-preview.mjs';
 import {isScalingoTrainingImport,registerScalingoTrainingDocuments} from './scalingo-training-documents-preview.mjs';
 import {ensureScalingoTrainingDocumentsSchema} from './ensure-scalingo-training-documents-schema.mjs';
+import {ensureScalingoSentMessageSchema} from './ensure-scalingo-sent-message-schema.mjs';
 import {registerScalingoMusic,isScalingoMusicImport} from './scalingo-music-preview.mjs';
 import {registerScalingoSchedulePublication} from './scalingo-schedule-publication-preview.mjs';
 import {registerScalingoNewsThreads} from './scalingo-news-threads-preview.mjs';
@@ -71,6 +72,7 @@ try{
  // Preview bypasses initialize(): prepare the additive schema used by its routes
  // before accepting HTTP requests. Never seed, purge or recreate business data.
  await db.query('ALTER TABLE team_messages ADD COLUMN IF NOT EXISTS title TEXT CHECK (title IS NULL OR char_length(title)<=120)');
+ await ensureScalingoSentMessageSchema(db);
  const temperatureSchema=await ensureScalingoTemperatureSchema(db);
  console.log('Scalingo temperature schema ready; columns added: '+temperatureSchema.added.join(','));
  const qualitySchema=await ensureScalingoQualityFollowupSchema(db);

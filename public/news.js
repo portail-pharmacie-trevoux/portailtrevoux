@@ -65,7 +65,7 @@ export async function renderNews({container,api,replyReminder=false,autoArchive=
     const outgoing=filter==='sent';
     const terms=normalize(keywords.value.trim()).split(/\s+/).filter(Boolean);
     const visible=(outgoing?sentMessages:messages).filter(message=>{
-      if(filter==='reply'){if(!String(message.title||'').startsWith(replyTitlePrefix)||!message.sender_id||Date.parse(message.expires_at)<=Date.now()||sentMessages.some(sent=>String(sent.reply_to_id)===String(message.id)))return false;}
+      if(filter==='reply'){if(!String(message.title||'').startsWith(replyTitlePrefix)||!message.sender_id||Date.parse(message.expires_at)<=Date.now()||message.has_replied||sentMessages.some(sent=>String(sent.reply_to_id)===String(message.id)))return false;}
       else if(!outgoing&&(filter==='archived'?!message.archived:message.archived||message.seen!==(filter==='seen')))return false;
       const searchable=normalize([correspondents(message),message.title,message.text,message.attachment_name].filter(Boolean).join(' '));
       return terms.every(term=>searchable.includes(term));
@@ -140,14 +140,30 @@ export async function renderNews({container,api,replyReminder=false,autoArchive=
       if(message.merchandising_month)card.append(button('Consulter le planning merchandising',()=>onOpenMerchandising(message.merchandising_month),'btn primary small'));
       if(message.planning_week)card.append(button('Consulter le planning',()=>onOpenPlanning(message.planning_week?String(message.planning_week).slice(0,10):null),'btn primary small'));if(message.can_archive===false&&!message.archived)card.append(node('p','Message automatique · Archivage manuel indisponible','field-note'));if(reminderTaskPreset(message)){const reminder=button('📅 Créer un événement personnel avec rappel',()=>openNewsReminderTask({message,api,onChanged,onCreated:()=>{reminder.textContent='✓ Événement ajouté à mon agenda';reminder.disabled=true;}}),'btn primary small');card.append(reminder);}card.append(actions,node('p',message.archived?'Archivé · Conservé dans votre espace':(autoArchive?'Archivage prévu le ':'Disparaîtra le ')+date(message.expires_at),'field-note'));return card;
   }
-  function outgoingCard(message){const card=node('article','','news-message news-message-outgoing news-origin-'+messageKind(message));card.append(originBadge(message,true),node('strong','Vous · '+date(message.created_at)));if(message.title)card.append(node('h4',message.title,'news-message-title'));card.append(node('p',message.text,'news-message-text'));if(message.attachment_name)card.append(attachmentLink(message));if(message.recipients){const seen=message.recipients.filter(p=>p.seen).length;card.append(node('p',seen+' / '+message.recipients.length+' destinataires ont coché « Vu »','field-note'));const people=node('ul');message.recipients.forEach(p=>people.append(node('li',p.name+' · '+(p.seen?'Vu'+(p.seenAt?' le '+date(p.seenAt):''):'Non vu'))));card.append(people);}card.append(button('Imprimer',()=>printNewsMessage(card,{sent:true,hasAttachment:!!message.attachment_name})));return card;}
+  function outgoingCard(message){const card=node('article','','news-message news-message-outgoing news-origin-'+messageKind(message));card.append(originBadge(message,true),node('strong','Vous · '+date(message.created_at)));if(message.title)card.append(node('h4',message.title,'news-message-title'));card.append(node('p',message.text,'news-message-text'));if(message.attachment_name)card.append(attachmentLink(message));if(message.recipients){const seen=message.recipients.filter(p=>p.seen).length;card.append(node('p',seen+' / '+message.recipients.length+' destinataires ont coché « Vu »','field-note'));const people=node('ul');message.recipients.forEach(p=>people.append(node('li',p.name+' · '+(p.seen?'Vu'+(p.seenAt?' le '+date(p.seenAt):''):'Non vu'))));card.append(people);}const actions=node('div','','news-message-actions');actions.append(button('Imprimer',()=>printNewsMessage(card,{sent:true,hasAttachment:!!message.attachment_name})));
+    if(filter==='sent'&&sentMessages.some(sent=>sent.id===message.id)){
+      const remove=button('Supprimer',async()=>{
+        if(remove.disabled||!confirm('Supprimer ce message de vos messages envoyés ? Les destinataires conserveront leur message.'))return;
+        remove.disabled=true;inboxError.textContent='';
+        try{
+          await api('/api/news/sent/'+message.id,'DELETE');
+          if(!isCurrent())return;
+          ++request;sentMessages=sentMessages.filter(sent=>sent.id!==message.id);threadCache.clear();redraw();
+          await reload();onChanged();
+        }catch(e){if(isCurrent())inboxError.textContent=e.message;}
+        finally{remove.disabled=false;}
+      },'btn small danger');
+      remove.setAttribute('aria-label','Supprimer de mes messages envoyés : '+(message.title||date(message.created_at)));
+      actions.append(remove);
+    }
+    card.append(actions);return card;}
   function threadCard(group,outgoing){
     const root=node('section','','news-thread'),content=node('div','','news-thread-content'),latest=group.latest;
     const showLatest=()=>content.replaceChildren(outgoing?outgoingCard(latest):receivedCard(latest));showLatest();root.append(content);
     const known=[...messages,...sentMessages].filter(m=>(m.thread_id??m.id)===group.id),hasExchange=latest.is_reply||known.some(m=>m.id!==latest.id);
     if(!hasExchange)return root;
     const toggle=button('Afficher le fil des échanges',()=>{if(expandedThreads.has(group.id)){expandedThreads.delete(group.id);toggle.textContent='Afficher le fil des échanges';toggle.setAttribute('aria-expanded','false');showLatest();}else{expandedThreads.add(group.id);void showThread();}},'btn news-thread-toggle');toggle.setAttribute('aria-expanded','false');toggle.setAttribute('data-ux-stay','');root.append(toggle);
-    async function showThread(){toggle.disabled=true;inboxError.textContent='';try{let thread=threadCache.get(group.id);if(!thread){thread=await api('/api/news/threads/'+group.id);threadCache.set(group.id,thread);}if(!isCurrent()||!root.isConnected||!expandedThreads.has(group.id))return;content.replaceChildren(node('h4','Fil des échanges — du plus ancien au plus récent'));if(thread.truncated)content.append(node('p','Les 200 derniers messages encore accessibles sont affichés.','field-note'));for(const message of thread.messages){const sent=sentMessages.find(m=>m.id===message.id);content.append(message.outgoing?outgoingCard({...sent,...message}):receivedCard(message,true));}toggle.textContent='Réduire le fil des échanges';toggle.setAttribute('aria-expanded','true');}catch(e){if(isCurrent()){inboxError.textContent=e.message;expandedThreads.delete(group.id);}}finally{toggle.disabled=false;}}
+    async function showThread(){toggle.disabled=true;inboxError.textContent='';try{let thread=threadCache.get(group.id);if(!thread){thread=await api('/api/news/threads/'+group.id);threadCache.set(group.id,thread);}if(!isCurrent()||!root.isConnected||!expandedThreads.has(group.id))return;content.replaceChildren(node('h4','Fil des échanges — du plus ancien au plus récent'));if(thread.truncated)content.append(node('p','Les 200 derniers messages encore accessibles sont affichés.','field-note'));for(const message of thread.messages){const sent=sentMessages.find(m=>m.id===message.id);if(outgoing&&message.outgoing&&!sent)continue;content.append(message.outgoing?outgoingCard({...sent,...message}):receivedCard(message,true));}toggle.textContent='Réduire le fil des échanges';toggle.setAttribute('aria-expanded','true');}catch(e){if(isCurrent()){inboxError.textContent=e.message;expandedThreads.delete(group.id);}}finally{toggle.disabled=false;}}
     if(expandedThreads.has(group.id))queueMicrotask(()=>void showThread());return root;
   }
   async function reload(){const current=++request;const [result,sent]=await Promise.all([api('/api/news'),api('/api/news/sent')]);if(isCurrent()&&current===request){messages=result;sentMessages=sent;threadCache.clear();redraw();}}

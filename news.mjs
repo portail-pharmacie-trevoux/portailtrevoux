@@ -53,6 +53,7 @@ export function registerNews({app,db,auth,ready,csrf,viewUniverse,fail,uploadPar
     if(purgeOnRead)await purgeNews(db);
     res.json((await db.query(`SELECT m.id,m.title,m.sender_id,m.sender_name AS sender,(SELECT author.job FROM users author WHERE author.id=m.sender_id) AS sender_job,${automationFields?'COALESCE(m.automation_text,m.text) AS text,m.reminder_kind':'m.text'},m.priority,m.created_at,m.attachment_name,m.can_archive,m.planning_week,m.is_reply,m.reply_to_id,COALESCE(m.thread_id,m.id) AS thread_id,m.challenge_digest,m.order_digest,m.merchandising_month,
       CASE WHEN parent.sender_id=$1 AND ${newsDeadline('parent')}>now() THEN jsonb_build_object('text',parent.text,'createdAt',parent.created_at) ELSE NULL END AS reply_context,
+      EXISTS(SELECT 1 FROM team_messages reply WHERE reply.reply_to_id=m.id AND reply.sender_id=$1 AND ${newsDeadline('reply')}>now()) AS has_replied,
       ${newsDeadline()} AS expires_at,r.seen,r.archived
       FROM team_message_recipients r JOIN team_messages m ON m.id=r.message_id LEFT JOIN team_messages parent ON parent.id=m.reply_to_id
       WHERE r.user_id=$1 AND (r.archived OR ${newsDeadline()}>now())
@@ -63,7 +64,15 @@ export function registerNews({app,db,auth,ready,csrf,viewUniverse,fail,uploadPar
     const {rows}=await db.query(`SELECT m.id,m.title,m.sender_id,m.sender_name AS sender,(SELECT author.job FROM users author WHERE author.id=m.sender_id) AS sender_job,${automationFields?'COALESCE(m.automation_text,m.text) AS text,m.reminder_kind':'m.text'},m.priority,m.created_at,m.attachment_name,m.can_archive,m.planning_week,m.is_reply,m.reply_to_id,COALESCE(m.thread_id,m.id) AS thread_id,m.challenge_digest,m.order_digest,m.merchandising_month,${newsDeadline()} AS expires_at,
       COALESCE(jsonb_agg(jsonb_build_object('id',r.user_id,'name',COALESCE(u.name,'Ancien collaborateur'),'seen',r.seen,'seenAt',r.seen_at,'archived',r.archived) ORDER BY u.name) FILTER(WHERE r.user_id IS NOT NULL),'[]'::jsonb) AS recipients
       FROM team_messages m LEFT JOIN team_message_recipients r ON r.message_id=m.id LEFT JOIN users u ON u.id=r.user_id
-      WHERE m.sender_id=$1 AND ${newsDeadline()}>now() GROUP BY m.id ORDER BY m.created_at DESC,m.id DESC`,[req.auth.id]);res.json(rows);
+      WHERE m.sender_id=$1 AND m.sender_hidden_at IS NULL AND ${newsDeadline()}>now() GROUP BY m.id ORDER BY m.created_at DESC,m.id DESC`,[req.auth.id]);res.json(rows);
+  });
+  // Removing a sent copy never modifies recipient delivery, read or archive state.
+  app.delete('/api/news/sent/:id',auth,ready,access,csrf,async(req,res)=>{
+    const id=Number(req.params.id);
+    if(!/^[1-9]\d*$/.test(req.params.id)||!Number.isSafeInteger(id)||id>2147483647)throw fail(400,'Message invalide.');
+    const {rows}=await db.query('UPDATE team_messages SET sender_hidden_at=COALESCE(sender_hidden_at,now()) WHERE id=$1 AND sender_id=$2 RETURNING id',[id,req.auth.id]);
+    if(!rows.length)throw fail(404,'Message envoyé introuvable.');
+    res.json({ok:true});
   });
   app.get('/api/news/threads/:thread',auth,ready,access,async(req,res)=>{
     const thread=Number(req.params.thread);if(!Number.isSafeInteger(thread)||thread<1)throw fail(400,'Fil de discussion invalide.');
