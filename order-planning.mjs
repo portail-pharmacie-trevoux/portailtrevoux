@@ -1,3 +1,4 @@
+import {registerCalendarExport} from './order-calendar-transfer.mjs';
 import {canManageOrderTools} from './order-service.mjs';
 import {exportOrderWorkbook} from './order-export.mjs';
 import {encrypt,decrypt} from './security.mjs';
@@ -28,7 +29,7 @@ function orderDay(now){const p=Object.fromEntries(new Intl.DateTimeFormat('en-CA
 export function registerOrderPlanning({app,db,auth,ready,csrf,viewUniverse,editUniverse,fail,secret,now=()=>new Date()}){
  const universe="Outils d'aide aux commandes",access=viewUniverse(universe),guard=[auth,ready,editUniverse(universe),csrf];
  const manager=async(req,res,next)=>{if(!await canManageOrderTools(db,req.auth))throw fail(403,'Ces outils sont réservés aux administrateurs et au référent du service commandes programmées.');next();};
- app.get('/api/order-planning/options',auth,ready,access,async(req,res)=>res.json({canManage:await canManageOrderTools(db,req.auth)}));
+ app.get('/api/order-planning/options',auth,ready,access,async(req,res)=>res.json({canManage:await canManageOrderTools(db,req.auth),...(req.auth.role==='admin'?{calendarTransfer:'export'}:{})}));
  const clean=row=>{const data=decrypt(row.content,secret);return {id:row.id,revision:row.revision,...data,nextOrder:orderNextDate(data)};};
  app.get('/api/order-planning',auth,ready,access,async(req,res)=>{
   const rows=(await db.query('SELECT id,revision,content FROM order_planning')).rows.map(clean);
@@ -39,6 +40,7 @@ export function registerOrderPlanning({app,db,auth,ready,csrf,viewUniverse,editU
   rows.sort(compareOrders);
   const day=orderDay(now());res.set({'Content-Type':'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet','Content-Disposition':'attachment; filename=commandes-programmees-'+day+'.xlsx','Cache-Control':'no-store'}).send(exportOrderWorkbook(rows,day));
  });
+ registerCalendarExport({app,db,auth,ready,access,csrf,fail,secret,decrypt,orderNextDate,now});
  const createOrder=async(req,res)=>{
   const data=validateOrderPlan(req.body,fail);
   const row=(await db.query('INSERT INTO order_planning(content,updated_by) VALUES($1,$2) RETURNING id,revision,content',[encrypt(data,secret),req.auth.id])).rows[0];res.status(201).json(clean(row));
