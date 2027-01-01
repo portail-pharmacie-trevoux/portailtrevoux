@@ -1,0 +1,68 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import express from 'express';
+import {registerOrderPlanning,validateOrderPlan} from '../order-planning.mjs';
+import {registerOrderMFA,orderIdleMs} from '../order-mfa.mjs';
+import {encrypt,decrypt,canAccess,canModify} from '../security.mjs';
+
+test('Scalingo : suivi collaborateur après Ente, sans accès aux modifications du registre',async t=>{
+ const secret='test-secret-for-order-tracking-local-only';
+ const universe="Outils d'aide aux commandes",fail=(status,message)=>Object.assign(Error(message),{status});
+ const initial=validateOrderPlan({lastName:'Exemple',firstName:'Test',mode:'grossiste',frequency:28,nextOrder:'2027-01-03',treatment:'Traitement test',comments:'Note fictive'},fail);
+ let row={id:1,revision:1,content:encrypt(initial,secret)},user={id:7,session_id:'test-session',role:'employee',first_name:'Camille',last_name:'Exemple',rights:[universe],edit_rights:[],permissions_configured:true},now=Date.parse('2027-01-04T09:00:00Z'),unlockedAt=null;
+ const db={query:async(sql,args=[])=>{
+  if(sql.startsWith('UPDATE sessions s SET order_mfa_at=')){
+   if(unlockedAt===null||args[0]!==user?.session_id||args[1]!==user?.id||now-unlockedAt>=orderIdleMs)return {rows:[]};
+   unlockedAt=now;return {rows:[{id:args[0]}]};
+  }
+  if(sql.startsWith('SELECT s.service'))return {rows:[]};
+  if(sql.startsWith('SELECT id,revision,content'))return {rows:row?[row]:[]};
+  if(sql.startsWith('DELETE FROM order_planning')){if(!row||args[1]!==row.revision)return {rows:[]};row=null;return {rows:[{id:1}]};}
+  if(sql.startsWith('UPDATE order_planning')){
+   assert.equal(args[2],user.id);
+   if(args[3]!==row.revision)return {rows:[]};
+   row={...row,revision:row.revision+1,content:args[1]};return {rows:[row]};
+  }
+  throw Error(sql);
+ }};
+ const app=express();app.use(express.json());
+ const auth=(req,res,next)=>{if(!user)return next(fail(401,'Connexion'));req.auth=user;next();};
+ const ready=(req,res,next)=>next(),csrf=(req,res,next)=>req.headers['x-csrf-token']==='valid'?next():next(fail(403,'CSRF'));
+ const viewUniverse=k=>(req,res,next)=>canAccess(req.auth,k)?next():next(fail(403,'Accès'));
+ const editUniverse=k=>(req,res,next)=>canModify(req.auth,k)?next():next(fail(403,'Modification'));
+ const mfa=registerOrderMFA({app,db,auth,ready,csrf,viewUniverse,fail,secret,now:()=>now});
+ app.use('/api/order-planning',auth,ready,viewUniverse(universe),mfa.guard);
+ registerOrderPlanning({app,db,auth,ready,csrf,viewUniverse,editUniverse,fail,secret,allowTeamOrderTracking:true,now:()=>new Date(now)});
+ app.use((e,req,res,next)=>res.status(e.status||500).json({error:e.message,code:e.code}));
+ const server=app.listen(0);t.after(()=>server.close());const url='http://127.0.0.1:'+server.address().port+'/api/order-planning';
+ const write=(method,path,body,token='valid')=>fetch(url+path,{method,headers:{'content-type':'application/json','x-csrf-token':token},body:JSON.stringify(body)});
+ const schedule=(revision,nextOrder,extra={},token='valid')=>write('PUT','/1/schedule',{revision,nextOrder,...extra},token);
+ const check=(kind,enabled,revision)=>write('POST','/1/'+kind,{enabled,revision});
+ let r=await schedule(1,'2027-01-06');assert.equal(r.status,403);assert.equal((await r.json()).code,'MFA_REQUIRED');
+ for(const kind of ['confirmation','delivery'])assert.equal((await check(kind,true,1)).status,403);
+ assert.equal(row.revision,1);
+ unlockedAt=now; // Model the database session immediately after a valid personal Ente challenge.
+ assert.deepEqual(await (await fetch(url+'/options')).json(),{canManage:false,canTrack:true});
+ assert.equal((await schedule(1,'2027-01-06',{},'bad')).status,403);
+ assert.equal((await schedule(1,'2027-02-30')).status,400);
+ assert.equal((await schedule(1,'2027-01-06',{treatment:'Forbidden'})).status,400);
+ for(const [method,path,body] of [['PUT','/1',{...initial,revision:1}],['POST','',initial],['POST','/import',initial],['POST','/1/suspension',{enabled:true,revision:1}],['DELETE','/1',{revision:1}]])assert.equal((await write(method,path,body)).status,403);
+ assert.equal((await fetch(url+'/export.xlsx')).status,403);
+ r=await schedule(1,'2027-01-06');assert.equal(r.status,200);assert.equal((await r.json()).nextOrder,'2027-01-06');
+ assert.equal((await schedule(1,'2027-01-07')).status,409);
+ r=await check('confirmation',true,2);assert.equal(r.status,200);let record=await r.json();assert.equal(record.confirmation.initials,'CE');assert.equal(record.confirmation.date,'2027-01-04');assert.equal(record.nextOrder,'2027-01-06');
+ r=await check('delivery',true,3);assert.equal(r.status,200);record=await r.json();assert.equal(record.delivery.initials,'CE');assert.equal(record.nextOrder,'2027-02-01');
+ r=await schedule(4,'2027-02-03');assert.equal(r.status,200);record=await r.json();assert.equal(record.nextOrder,'2027-02-03');assert.equal(record.delivery.date,'2027-01-04');assert.equal(record.frequency,28);
+ assert.equal((await (await fetch(url)).json())[0].nextOrder,'2027-02-03');
+ r=await schedule(5,'');assert.equal(r.status,200);assert.equal((await r.json()).nextOrder,'2027-02-01');
+ r=await schedule(6,'2027-02-03');assert.equal(r.status,200);
+ r=await check('delivery',false,7);assert.equal(r.status,200);record=await r.json();assert.equal(record.delivery,undefined);assert.equal(record.nextOrder,'2027-01-06');
+ r=await check('confirmation',false,8);assert.equal(r.status,200);assert.equal((await r.json()).confirmation,undefined);
+ assert.equal(decrypt(row.content,secret).treatment,initial.treatment);assert.equal(decrypt(row.content,secret).comments,initial.comments);assert.equal(decrypt(row.content,secret).frequency,initial.frequency);
+ const allowed={...user};user={...user,rights:[]};assert.equal((await schedule(9,'2027-01-08')).status,403);user=null;assert.equal((await check('confirmation',true,9)).status,401);user=allowed;now+=orderIdleMs;
+ r=await schedule(9,'2027-01-08');assert.equal(r.status,403);assert.equal((await r.json()).code,'MFA_REQUIRED');assert.equal(row.revision,9);
+ user={...allowed,edit_rights:[universe]};unlockedAt=now;
+ r=await check('suspension',true,9);assert.equal(r.status,200);assert.equal((await r.json()).suspended,true);
+ r=await check('suspension',false,10);assert.equal(r.status,200);assert.equal((await r.json()).suspended,false);
+ r=await write('DELETE','/1',{revision:11});assert.equal(r.status,200);assert.equal(row,null);
+});
