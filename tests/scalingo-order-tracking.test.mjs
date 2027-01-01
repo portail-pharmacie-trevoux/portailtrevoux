@@ -16,6 +16,7 @@ test('Scalingo : suivi collaborateur après Ente, sans accès aux modifications 
    unlockedAt=now;return {rows:[{id:args[0]}]};
   }
   if(sql.startsWith('SELECT s.service'))return {rows:[]};
+  if(sql.startsWith('INSERT INTO order_planning')){assert.equal(args[1],user.id);row={id:2,revision:1,content:args[0]};return {rows:[row]};}
   if(sql.startsWith('SELECT id,revision,content'))return {rows:row?[row]:[]};
   if(sql.startsWith('DELETE FROM order_planning')){if(!row||args[1]!==row.revision)return {rows:[]};row=null;return {rows:[{id:1}]};}
   if(sql.startsWith('UPDATE order_planning')){
@@ -42,7 +43,7 @@ test('Scalingo : suivi collaborateur après Ente, sans accès aux modifications 
  for(const kind of ['confirmation','delivery'])assert.equal((await check(kind,true,1)).status,403);
  assert.equal(row.revision,1);
  unlockedAt=now; // Model the database session immediately after a valid personal Ente challenge.
- assert.deepEqual(await (await fetch(url+'/options')).json(),{canManage:false,canTrack:true});
+ assert.deepEqual(await (await fetch(url+'/options')).json(),{canManage:false,canTrack:true,canCreate:false});
  assert.equal((await schedule(1,'2027-01-06',{},'bad')).status,403);
  assert.equal((await schedule(1,'2027-02-30')).status,400);
  assert.equal((await schedule(1,'2027-01-06',{treatment:'Forbidden'})).status,400);
@@ -65,4 +66,7 @@ test('Scalingo : suivi collaborateur après Ente, sans accès aux modifications 
  r=await check('suspension',true,9);assert.equal(r.status,200);assert.equal((await r.json()).suspended,true);
  r=await check('suspension',false,10);assert.equal(r.status,200);assert.equal((await r.json()).suspended,false);
  r=await write('DELETE','/1',{revision:11});assert.equal(r.status,200);assert.equal(row,null);
+ assert.equal((await (await fetch(url+'/options')).json()).canCreate,true);
+ assert.equal((await write('POST','',initial,'bad')).status,403);
+ r=await write('POST','',initial);assert.equal(r.status,201);const created=await r.json();assert.equal(created.id,2);assert.equal(created.lastName,initial.lastName);assert.equal(created.nextOrder,initial.nextOrder);assert.equal(decrypt(row.content,secret).treatment,initial.treatment);
 });

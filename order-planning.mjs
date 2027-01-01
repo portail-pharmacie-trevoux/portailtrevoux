@@ -3,7 +3,7 @@ import express from 'express';
 import {registerCalendarImport} from './order-calendar-transfer-import.mjs';
 import {canManageOrderTools} from './order-service.mjs';
 import {exportOrderWorkbook} from './order-export.mjs';
-import {encrypt,decrypt} from './security.mjs';
+import {encrypt,decrypt,canModify} from './security.mjs';
 import {validDate,shiftDate} from './schedule.mjs';
 export const orderModes=['grossiste','direct labo','prep rosiers'];
 export function validateOrderPlan(body,fail,delivery=null){
@@ -58,7 +58,7 @@ function orderDay(now){const p=Object.fromEntries(new Intl.DateTimeFormat('en-CA
 export function registerOrderPlanning({app,db,auth,ready,csrf,viewUniverse,editUniverse,fail,secret,allowTeamOrderTracking=false,now=()=>new Date()}){
  const universe="Outils d'aide aux commandes",access=viewUniverse(universe),guard=[auth,ready,editUniverse(universe),csrf],trackingGuard=allowTeamOrderTracking?[auth,ready,access,csrf]:guard;
  const manager=async(req,res,next)=>{if(!await canManageOrderTools(db,req.auth))throw fail(403,'Ces outils sont réservés aux administrateurs et au référent du service commandes programmées.');next();};
- app.get('/api/order-planning/options',auth,ready,access,async(req,res)=>res.json({canManage:await canManageOrderTools(db,req.auth),canTrack:allowTeamOrderTracking,...(allowTeamOrderTracking&&req.auth.role==='admin'?{calendarTransfer:'import'}:{})}));
+ app.get('/api/order-planning/options',auth,ready,access,async(req,res)=>res.json({canManage:await canManageOrderTools(db,req.auth),canTrack:allowTeamOrderTracking,...(allowTeamOrderTracking?{canCreate:canModify(req.auth,universe)}:{}),...(allowTeamOrderTracking&&req.auth.role==='admin'?{calendarTransfer:'import'}:{})}));
  const readData=row=>{const data=decrypt(row.content,secret);return allowTeamOrderTracking?normalizeOrderCycles(data):data;};
  const clean=row=>{const data=readData(row);return {id:row.id,revision:row.revision,...data,nextOrder:orderNextDate(data)};};
  app.get('/api/order-planning',auth,ready,access,async(req,res)=>{
