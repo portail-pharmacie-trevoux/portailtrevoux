@@ -17,7 +17,7 @@ export function parseColdChainTime(date,time,fail=failDefault,now=new Date()){
  if(candidates[0].getTime()>now.getTime()+60000)throw fail(400,'La date et l’heure ne peuvent pas être dans le futur.');
  return candidates[0].toISOString();
 }
-const fields='id,order_source,received_at,received_by_name,reception_recorded_at,transferred_at,transferred_by_name,transfer_recorded_at';
+const fields='id,order_source,order_note,received_at,received_by_name,reception_recorded_at,transferred_at,transferred_by_name,transfer_recorded_at';
 const validId=value=>typeof value==='string'&&/^[1-9]\d*$/.test(value)&&Number(value)<=2147483647;
 const validMonth=value=>typeof value==='string'&&/^20\d{2}-(0[1-9]|1[0-2])$/.test(value);
 const validRequestId=value=>typeof value==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
@@ -36,12 +36,14 @@ export function registerQualityColdChain({app,db,auth,ready,csrf,viewUniverse,fa
  app.post(base,...write,async(req,res)=>{
   const b=req.body;
   if(!b||!['grossiste','laboratoire'].includes(b.source)||!validRequestId(b.requestId))throw fail(400,'Choisissez Grossiste ou Laboratoire et validez la réception.');
-  if(Object.keys(b).some(key=>!['source','requestId','date','time'].includes(key)))throw fail(400,'Champs de réception invalides.');
+  if(Object.keys(b).some(key=>!['source','requestId','date','time','note'].includes(key)))throw fail(400,'Champs de réception invalides.');
+  if(b.note!==undefined&&(typeof b.note!=='string'||b.note.length>500))throw fail(400,'La précision sur la commande est limitée à 500 caractères.');
+  const orderNote=(b.note??'').trim();
   const receivedAt=parseColdChainTime(b.date,b.time,fail,clock());
-  const result=await db.query('INSERT INTO quality_cold_chain(request_id,order_source,received_at,received_by,received_by_name) VALUES($1,$2,$3,$4,$5) ON CONFLICT(request_id) DO NOTHING RETURNING '+fields,[b.requestId,b.source,receivedAt,req.auth.id,req.auth.name]);
+  const result=await db.query('INSERT INTO quality_cold_chain(request_id,order_source,received_at,received_by,received_by_name,order_note) VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT(request_id) DO NOTHING RETURNING '+fields,[b.requestId,b.source,receivedAt,req.auth.id,req.auth.name,orderNote]);
   if(result.rows[0])return res.status(201).json(result.rows[0]);
   // A retry after a network interruption must not create a second receipt.
-  const prior=(await db.query('SELECT '+fields+' FROM quality_cold_chain WHERE request_id=$1 AND received_by=$2 AND order_source=$3 AND received_at=$4',[b.requestId,req.auth.id,b.source,receivedAt])).rows[0];
+  const prior=(await db.query('SELECT '+fields+' FROM quality_cold_chain WHERE request_id=$1 AND received_by=$2 AND order_source=$3 AND received_at=$4 AND order_note=$5',[b.requestId,req.auth.id,b.source,receivedAt,orderNote])).rows[0];
   if(!prior)throw fail(409,'Cette réception est déjà enregistrée. Actualisez le registre.');
   res.json(prior);
  });

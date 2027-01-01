@@ -3,6 +3,7 @@ CREATE TABLE IF NOT EXISTS quality_cold_chain (
  id SERIAL PRIMARY KEY,
  request_id UUID NOT NULL UNIQUE,
  order_source TEXT NOT NULL CHECK(order_source IN ('grossiste','laboratoire')),
+ order_note TEXT NOT NULL DEFAULT '' CHECK(char_length(order_note)<=500),
  received_at TIMESTAMPTZ NOT NULL,
  received_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
  received_by_name TEXT NOT NULL,

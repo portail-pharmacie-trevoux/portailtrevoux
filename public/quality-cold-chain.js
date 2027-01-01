@@ -39,8 +39,9 @@ export function renderColdChain({container,api,isCurrent=()=>true,onBack}){
  receive.append(stepHeading('1. Réception back office','receive').heading);
  const receiveForm=el('form','','cold-chain-form'),source=el('select');source.required=true;
  for(const [value,name]of [['','Choisir le type de commande'],['grossiste','Grossiste'],['laboratoire','Laboratoire']]){const opt=el('option',name);opt.value=value;source.append(opt);}
+ const note=el('textarea');note.rows=2;note.maxLength=500;note.placeholder='Ex. fournisseur, référence du colis… (sans données patient)';
  const receptionTime=dateTimeFields(),submit=el('button','Enregistrer la réception','btn primary');submit.type='submit';submit.disabled=true;
- receiveForm.append(field('Type de commande',source),receptionTime.row,button('Date et heure actuelles',receptionTime.reset,'btn small'),submit);receive.append(receiveForm);
+ receiveForm.append(field('Type de commande',source),field('Précision sur la commande (facultatif)',note),receptionTime.row,button('Date et heure actuelles',receptionTime.reset,'btn small'),submit);receive.append(receiveForm);
  const {heading:pendingTitle,label:pendingLabel}=stepHeading('2. Transfert au frigo','transfer'),pendingList=el('div','','cold-chain-pending');transfer.append(pendingTitle,pendingList);
  body.append(receive,transfer);
  const history=el('section','','cold-chain-section cold-chain-history'),historyHeader=el('div','','cold-chain-toolbar'),month=el('input');month.type='month';month.value=nowFields().date.slice(0,7);month.required=true;month.onchange=()=>void load();
@@ -60,16 +61,16 @@ export function renderColdChain({container,api,isCurrent=()=>true,onBack}){
  }
  receiveForm.onsubmit=async e=>{
   e.preventDefault();if(!current()||!loaded||receiving||!source.value)return;
-  receiving=true;submit.disabled=true;source.disabled=receptionTime.date.disabled=receptionTime.time.disabled=true;report('');
-  const body={requestId,source:source.value,...receptionTime.values()};
+  receiving=true;submit.disabled=true;source.disabled=note.disabled=receptionTime.date.disabled=receptionTime.time.disabled=true;report('');
+  const body={requestId,source:source.value,note:note.value,...receptionTime.values()};
   try{
    await api(base,'POST',body);
    if(!current())return;
-   requestId=crypto.randomUUID();source.value='';receptionTime.reset();
+   requestId=crypto.randomUUID();source.value='';note.value='';receptionTime.reset();
    report('Réception enregistrée. Elle est désormais en attente de transfert au frigo.');
    await load();
   }catch(error){report(error.message,true);}
-  finally{receiving=false;if(current()){submit.disabled=!loaded;source.disabled=receptionTime.date.disabled=receptionTime.time.disabled=false;}}
+  finally{receiving=false;if(current()){submit.disabled=!loaded;source.disabled=note.disabled=receptionTime.date.disabled=receptionTime.time.disabled=false;}}
  };
  function drawPending(rows,name){
   pendingLabel.textContent='2. Transfert au frigo ('+rows.length+' en attente)';
@@ -79,6 +80,7 @@ export function renderColdChain({container,api,isCurrent=()=>true,onBack}){
    const item=el('article','','cold-chain-pending-card');
    const head=el('div','','cold-chain-pending-heading');head.append(el('strong',sourceLabel(record.order_source)+' · Réception n° '+record.id),el('span','En attente','cold-chain-state'));
    item.append(head,el('p','Reçue le '+displayTime(record.received_at)+' par '+record.received_by_name,'field-note'));
+   if(record.order_note)item.append(el('p','Précision : '+record.order_note,'cold-chain-order-note'));
    const fields=dateTimeFields(),form=el('form','','cold-chain-form'),save=el('button','Confirmer le transfert au frigo','btn primary');save.type='submit';
    form.append(fields.row,el('p','Transfert enregistré par : '+name,'field-note'),save);let sending=false;
    form.onsubmit=async e=>{
@@ -105,7 +107,10 @@ export function renderColdChain({container,api,isCurrent=()=>true,onBack}){
   thead.append(header);const tbody=el('tbody');
   for(const record of rows){
    const row=el('tr');
-   for(const value of [sourceLabel(record.order_source)+' · n° '+record.id,displayTime(record.received_at),record.received_by_name,displayTime(record.transferred_at),record.transferred_by_name,displayDelay(record.received_at,record.transferred_at)])row.append(el('td',value));
+   const command=el('td',sourceLabel(record.order_source)+' · n° '+record.id);
+   if(record.order_note)command.append(el('div','Précision : '+record.order_note,'cold-chain-order-note'));
+   row.append(command);
+   for(const value of [displayTime(record.received_at),record.received_by_name,displayTime(record.transferred_at),record.transferred_by_name,displayDelay(record.received_at,record.transferred_at)])row.append(el('td',value));
    tbody.append(row);
   }
   table.append(thead,tbody);records.append(table);
