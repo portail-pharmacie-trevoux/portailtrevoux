@@ -10,6 +10,18 @@ const displayDelay=(from,to)=>{
  const n=Math.max(0,Math.floor((new Date(to)-new Date(from))/60000)),h=Math.floor(n/60),m=n%60;
  return h?h+' h '+String(m).padStart(2,'0')+' min':m+' min';
 };
+// Decorative pictograms match the line icons used by the quality hub.
+const stepIcons={
+ receive:'<path d="M3 7l9-4 9 4v10l-9 4-9-4V7Z"/><path d="m3 7 9 4 9-4M12 11v10M7.5 5l9 4"/>',
+ transfer:'<rect x="5.5" y="2" width="13" height="20" rx="2"/><path d="M5.5 9h13M9 5v1.5M9 12v4"/>'
+};
+function stepHeading(text,kind){
+ const heading=el('h4','','cold-chain-step-title');
+ const icon=el('span','','cold-chain-step-icon cold-chain-step-icon-'+kind);icon.setAttribute('aria-hidden','true');
+ icon.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" focusable="false">'+stepIcons[kind]+'</svg>';
+ const label=el('span',text,'cold-chain-step-label');heading.append(icon,label);
+ return {heading,label};
+}
 function field(label,input){
  const wrap=el('label',label,'cold-chain-field');wrap.append(input);return wrap;
 }
@@ -24,12 +36,12 @@ export function renderColdChain({container,api,isCurrent=()=>true,onBack}){
  const operator=el('p','','field-note'),feedback=el('p','','cold-chain-feedback');feedback.setAttribute('role','status');feedback.setAttribute('aria-live','polite');
  const toolbar=el('div','','cold-chain-toolbar'),refresh=button('Actualiser',()=>void load());toolbar.append(title,refresh);
  const body=el('div','','cold-chain-grid'),receive=el('section','','cold-chain-section'),transfer=el('section','','cold-chain-section');
- receive.append(el('h4','1. Réception back office'));
+ receive.append(stepHeading('1. Réception back office','receive').heading);
  const receiveForm=el('form','','cold-chain-form'),source=el('select');source.required=true;
  for(const [value,name]of [['','Choisir le type de commande'],['grossiste','Grossiste'],['laboratoire','Laboratoire']]){const opt=el('option',name);opt.value=value;source.append(opt);}
  const receptionTime=dateTimeFields(),submit=el('button','Enregistrer la réception','btn primary');submit.type='submit';submit.disabled=true;
  receiveForm.append(field('Type de commande',source),receptionTime.row,button('Date et heure actuelles',receptionTime.reset,'btn small'),submit);receive.append(receiveForm);
- const pendingTitle=el('h4','2. Transfert au frigo'),pendingList=el('div','','cold-chain-pending');transfer.append(pendingTitle,pendingList);
+ const {heading:pendingTitle,label:pendingLabel}=stepHeading('2. Transfert au frigo','transfer'),pendingList=el('div','','cold-chain-pending');transfer.append(pendingTitle,pendingList);
  body.append(receive,transfer);
  const history=el('section','','cold-chain-section cold-chain-history'),historyHeader=el('div','','cold-chain-toolbar'),month=el('input');month.type='month';month.value=nowFields().date.slice(0,7);month.required=true;month.onchange=()=>void load();
  historyHeader.append(el('h4','Historique des transferts'),field('Mois du transfert',month));const records=el('div','','cold-chain-table-scroll');history.append(historyHeader,records);
@@ -60,7 +72,7 @@ export function renderColdChain({container,api,isCurrent=()=>true,onBack}){
   finally{receiving=false;if(current()){submit.disabled=!loaded;source.disabled=receptionTime.date.disabled=receptionTime.time.disabled=false;}}
  };
  function drawPending(rows,name){
-  pendingTitle.textContent='2. Transfert au frigo ('+rows.length+' en attente)';
+  pendingLabel.textContent='2. Transfert au frigo ('+rows.length+' en attente)';
   pendingList.replaceChildren();
   if(!rows.length){pendingList.append(el('p','Aucune réception en attente.','empty'));return;}
   for(const record of rows){

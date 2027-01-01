@@ -55,7 +55,7 @@ export function renderQuality({container,api,isCurrent=()=>true,onOpenProcedures
  support.append(qualityAction('Référents services','referents',()=>void renderServices()));
  const pending=title=>()=>{status.textContent=title+' : contenu à venir.';};
  const tiles=[
-  ['Suivi de la chaîne du froid','cold',open(()=>import('./quality-cold-chain.js?v=20270101-cold-chain'),'renderColdChain')],
+  ['Suivi de la chaîne du froid','cold',open(()=>import('./quality-cold-chain.js?v=20270101-cold-chain-icons'),'renderColdChain')],
   ['Suivi des relevés de température','temperature',open(()=>import('./temperatures.js?v=20261223-import-loading'),'renderTemperatures')],
   ['Suivi des alertes sanitaires et retraits de lots','alert',pending('Suivi des alertes sanitaires et retraits de lots')],
   ['Suivi des erreurs de délivrance','errors',open(()=>import('./quality-errors.js?v=20270101-quality-admin'),'renderQualityErrors')],
