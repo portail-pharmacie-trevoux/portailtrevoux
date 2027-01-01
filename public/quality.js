@@ -27,14 +27,50 @@ function qualitySnapshot(){
  section.append(list);
  return section;
 }
+// Shared, decorative line pictograms: the adjacent labels remain accessible.
+const qualityIcons={
+ procedures:'<path d="M7 17h10M6 17v3h12v-3M8 17l1-5h6l1 5M10 12V8a2 2 0 0 1 4 0v4"/><path d="m17 5 1.5 1.5L21 4"/>',
+ referents:'<path d="M5 8a7 7 0 0 1 14 0H5Z"/><path d="M7 8v2a5 5 0 0 0 10 0V8M4 21v-2a6 6 0 0 1 6-5h4a6 6 0 0 1 6 5v2M5 8h15M12 3v2"/>',
+ cold:'<path d="M12 2v20M3.3 7l17.4 10M3.3 17 20.7 7M9 4l3 3 3-3M9 20l3-3 3 3M4 10l4-1.1L7 5M20 14l-4 1.1 1 3.9M4 14l4 1.1-1 3.9M20 10l-4-1.1L17 5"/>',
+ temperature:'<path d="M9 14.5V5a3 3 0 0 1 6 0v9.5a5 5 0 1 1-6 0Z"/><path d="M12 9v8m5-9h3m-3 4h3"/><circle cx="12" cy="18" r="1.5" fill="currentColor" stroke="none"/>',
+ alert:'<path d="M10.3 4.2a2 2 0 0 1 3.4 0l8 13.8a2 2 0 0 1-1.7 3H4a2 2 0 0 1-1.7-3Z"/><path d="M12 9v4m0 4h.01"/>',
+ errors:'<path d="M5 20a5 5 0 0 1-1-7l7-7a5 5 0 0 1 7 7l-7 7a5 5 0 0 1-6 0ZM8 9l7 7M20 3v4m-2-2h4"/>',
+ calls:'<path d="m5 3 4 4-2 3a15 15 0 0 0 7 7l3-2 4 4c-1 3-3 3-5 2C9 19 5 15 3 8 2 6 2 4 5 3Z"/><path d="M15 3a7 7 0 0 1 6 6m-6-2a3 3 0 0 1 2 2"/>',
+ payments:'<rect x="2.5" y="5" width="19" height="14" rx="3"/><path d="M3 9h18M6 15h4m4-1 3 3m0-3-3 3"/>',
+ interviews:'<path d="M20 10a7 7 0 0 1-7 7H8l-4 3v-5a7 7 0 0 1 1-12h8a7 7 0 0 1 7 7Z"/><path d="M8 10h.01m4 0h.01m4 0h.01M20 13a5 5 0 0 1 1 6v3l-3-2h-4"/>',
+ training:'<path d="m2 8 10-5 10 5-10 5-10-5Zm4 2v7c3 3 9 3 12 0v-7m4-2v7"/>'
+};
+function qualityAction(title,icon,action){
+ const button=el('button','','btn primary quality-action');button.type='button';
+ const pictogram=el('span','','quality-action-icon');pictogram.setAttribute('aria-hidden','true');
+ pictogram.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" focusable="false">'+qualityIcons[icon]+'</svg>';
+ button.append(pictogram,el('span',title,'quality-action-label'));button.onclick=action;return button;
+}
 export function renderQuality({container,api,isCurrent=()=>true,onOpenProcedures,canAccessProcedures=true}) {
- const grid=el('div','','quality-hub'),status=el('p','','field-note'),support=el('div','','quality-hub quality-hub-resources');support.style.marginTop='24px';support.setAttribute('aria-label','Procédures et référents services');status.setAttribute('role','status');
- if(canAccessProcedures&&onOpenProcedures){const procedures=el('button','Procédures','btn primary quality-action');procedures.type='button';procedures.onclick=onOpenProcedures;support.append(procedures);}
- for(const title of ['Suivi des alertes sanitaires et retraits de lots','Suivi des erreurs de délivrance','Suivi des appels aux prescripteurs','Suivi des relevés de température','Suivi des rejets tiers payant','Suivi des entretiens officinaux','Suivi des formations','Référents services']) {
-  const button=el('button',title,'btn primary quality-action');button.type='button';
-  button.onclick=()=>{if(title==='Suivi des formations'){void import('./quality-training.js').then(m=>{if(isCurrent()&&container.contains(grid))m.renderQualityTraining({container,api,isCurrent,onBack:()=>renderQuality({container,api,isCurrent,onOpenProcedures,canAccessProcedures})});}).catch(e=>status.textContent=e.message);}else if(title==='Suivi des appels aux prescripteurs'){void import('./quality-prescriber-calls.js').then(m=>{if(isCurrent()&&container.contains(grid))m.renderPrescriberCalls({container,api,isCurrent,onBack:()=>renderQuality({container,api,isCurrent,onOpenProcedures,canAccessProcedures})});}).catch(e=>status.textContent=e.message);}else if(title==='Suivi des rejets tiers payant'){void import('./quality-tiers-payant.js').then(m=>{if(isCurrent()&&container.contains(grid))m.renderTiersPayant({container,api,isCurrent,onBack:()=>renderQuality({container,api,isCurrent,onOpenProcedures,canAccessProcedures})});}).catch(e=>status.textContent=e.message);}else if(title==='Suivi des relevés de température'){void import('./temperatures.js?v=20261223-import-loading').then(m=>{if(isCurrent()&&container.contains(grid))m.renderTemperatures({container,api,isCurrent,onBack:()=>renderQuality({container,api,isCurrent,onOpenProcedures,canAccessProcedures})});}).catch(e=>status.textContent=e.message);}else if(title==='Suivi des erreurs de délivrance'){void import('./quality-errors.js?v=20261230-active-directory').then(m=>{if(isCurrent()&&container.contains(grid))m.renderQualityErrors({container,api,isCurrent,onBack:()=>renderQuality({container,api,isCurrent,onOpenProcedures,canAccessProcedures})});}).catch(e=>status.textContent=e.message);}else if(title==='Référents services')void renderServices();else status.textContent=title+' : contenu à venir.';};(title==='Référents services'?support:grid).append(button);
- }
- container.replaceChildren(qualitySnapshot(),grid,support,status);
+ const grid=el('div','','quality-hub'),status=el('p','','field-note'),support=el('div','','quality-hub quality-hub-resources');
+ support.setAttribute('aria-label','Procédures et référents services');grid.setAttribute('aria-label','Suivis de la démarche qualité');status.setAttribute('role','status');
+ const onBack=()=>renderQuality({container,api,isCurrent,onOpenProcedures,canAccessProcedures});
+ const open=(load,name)=>()=>{void load().then(m=>{if(isCurrent()&&container.contains(grid))m[name]({container,api,isCurrent,onBack});}).catch(e=>{if(isCurrent()&&container.contains(grid))status.textContent=e.message;});};
+ if(canAccessProcedures&&onOpenProcedures)support.append(qualityAction('Procédures','procedures',onOpenProcedures));
+ support.append(qualityAction('Référents services','referents',()=>void renderServices()));
+ const pending=title=>()=>{status.textContent=title+' : contenu à venir.';};
+ const coldChain=()=>{
+  const back=el('button','← Démarche qualité','btn');back.type='button';back.onclick=onBack;
+  const section=el('section','','quality-cold-chain');section.append(el('h3','Suivi de la chaîne du froid'),el('p','Le contenu de ce suivi reste à définir.','field-note'));
+  container.replaceChildren(back,section);
+ };
+ const tiles=[
+  ['Suivi de la chaîne du froid','cold',coldChain],
+  ['Suivi des relevés de température','temperature',open(()=>import('./temperatures.js?v=20261223-import-loading'),'renderTemperatures')],
+  ['Suivi des alertes sanitaires et retraits de lots','alert',pending('Suivi des alertes sanitaires et retraits de lots')],
+  ['Suivi des erreurs de délivrance','errors',open(()=>import('./quality-errors.js?v=20261230-active-directory'),'renderQualityErrors')],
+  ['Suivi des appels aux prescripteurs','calls',open(()=>import('./quality-prescriber-calls.js'),'renderPrescriberCalls')],
+  ['Suivi des rejets tiers payant','payments',open(()=>import('./quality-tiers-payant.js'),'renderTiersPayant')],
+  ['Suivi des entretiens officinaux','interviews',pending('Suivi des entretiens officinaux')],
+  ['Suivi des formations','training',open(()=>import('./quality-training.js'),'renderQualityTraining')]
+ ];
+ for(const [title,icon,action] of tiles)grid.append(qualityAction(title,icon,action));
+ container.replaceChildren(support,qualitySnapshot(),grid,status);
  async function renderServices(){
   const back=el('button','← Démarche qualité','btn');back.type='button';back.onclick=()=>renderQuality({container,api,isCurrent,onOpenProcedures,canAccessProcedures});
   const area=el('div'),error=el('p','','error');error.setAttribute('role','alert');container.replaceChildren(back,el('h3','Référents services'),area,error);
