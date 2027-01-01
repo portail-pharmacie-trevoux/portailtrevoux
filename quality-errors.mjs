@@ -1,5 +1,3 @@
-import express from 'express';
-import {importRenderQualityErrors} from './quality-errors-render-import.mjs';
 import {validateCallFollowUp} from './quality-progress.mjs';
 import {exportQualityErrors} from './quality-errors-export.mjs';
 import {errorTypes} from './public/quality-error-types.js';
@@ -12,7 +10,6 @@ export function validateQualityError(b){
  if(!errorTypes.includes(b.type)||!Number.isSafeInteger(b.responsibleId)||b.responsibleId<1||!Number.isInteger(b.severity)||b.severity<1||b.severity>4||typeof b.details!=='string'||!b.details.trim()||b.details.length>5000||typeof b.actions!=='string'||b.actions.length>5000)throw Object.assign(Error('Renseignez le type, le détail, le responsable et une gravité de 1 à 4.'),{status:400});
  return [b.identifiedDate,b.type,b.details.trim(),b.responsibleId,b.errorDate,b.actions.trim(),b.severity];
 }
-const renderImportParser=express.json({limit:'20mb'});
 // The historical Render records are kept for their audit references, not for new assignments.
 // Include the initial Scalingo administrator even though their profile predates the new directory.
 const activeResponsibleScope=ownerParam=>scalingoActiveDirectoryWhere(ownerParam,'u');
@@ -32,17 +29,8 @@ export function registerQualityErrors({app,db,auth,ready,csrf,viewUniverse,fail,
   if(!row)throw fail(409,'Cet appel a changé ou sa modification est réservée au déclarant et aux administrateurs. Rechargez le registre.');res.json(row);
  });
  const id=req=>{const n=Number(req.params.id);if(!Number.isSafeInteger(n)||n<1)throw fail(400,'Erreur invalide.');return n;};
- app.post('/api/quality/errors/import-render',...write,(req,res,next)=>{
-  if(req.auth.role!=='admin')return next(fail(403,'Import réservé à l’administrateur.'));
-  return renderImportParser(req,res,error=>{
-   if(error?.status===413)return next(fail(413,'Le registre JSON dépasse la limite de 20 Mo.'));
-   return next(error);
-  });
- },async(req,res)=>{
-  res.set('Cache-Control','no-store').json(await importRenderQualityErrors({db,body:req.body,fail}));
- });
  app.get('/api/quality/errors',...read,async(req,res)=>{const rows=(await db.query('SELECT e.*, $1::boolean AS can_edit FROM quality_errors e ORDER BY e.identified_date DESC,e.created_at DESC,e.id DESC',[req.auth.role==='admin'])).rows;const people=(await db.query(freshDirectory?`SELECT id,name,active FROM users u WHERE ${activeResponsibleScope(1)} ORDER BY lower(name),id`:'SELECT id,name,active FROM users ORDER BY lower(name),id',freshDirectory?[initialAccessEmail]:[])).rows;res.json({isAdmin:req.auth.role==='admin',canUncheckFollowup:isErrorFollowupPharmacist(req.auth.job),errors:rows,people,operatorName:req.auth.name,today:day()});});
- app.get('/api/quality/errors/export.xlsx',...read,async(req,res)=>{const rows=(await db.query('SELECT * FROM quality_errors ORDER BY identified_date DESC,created_at DESC,id DESC')).rows;res.type('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet').attachment('erreurs-delivrance-'+day()+'.xlsx').send(exportQualityErrors(rows));});
+ app.get('/api/quality/errors/export.xlsx',...read,async(req,res)=>{if(req.auth.role!=='admin')throw fail(403,'Export réservé à l’administrateur.');res.set('Cache-Control','no-store');const rows=(await db.query('SELECT * FROM quality_errors ORDER BY identified_date DESC,created_at DESC,id DESC')).rows;res.type('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet').attachment('erreurs-delivrance-'+day()+'.xlsx').send(exportQualityErrors(rows));});
  app.post('/api/quality/errors',...write,async(req,res)=>{const v=validateQualityError(req.body);const row=(await db.query(`INSERT INTO quality_errors(identified_date,error_type,details,responsible_id,error_date,actions,severity,created_by,operator_name,responsible_name) SELECT $1,$2,$3,u.id,$5,$6,$7,$8,$9,u.name FROM users u WHERE u.id=$4${freshDirectory?` AND (${activeResponsibleScope(10)})`:''} RETURNING *`,[...v,req.auth.id,req.auth.name,...(freshDirectory?[initialAccessEmail]:[])])).rows[0];if(!row)throw fail(400,freshDirectory?'Choisissez un collaborateur de l’annuaire actif.':'Collaborateur introuvable.');res.json(row);});
  app.put('/api/quality/errors/:id',...write,async(req,res)=>{if(req.auth.role!=='admin')throw fail(403,'Modification réservée à l’administrateur.');const v=validateQualityError(req.body);if(!Number.isSafeInteger(req.body.revision)||req.body.revision<1)throw fail(400,'Version invalide.');const row=(await db.query(`UPDATE quality_errors e SET identified_date=$1,error_type=$2,details=$3,responsible_id=u.id,error_date=$5,actions=$6,severity=$7,responsible_name=${freshDirectory?'CASE WHEN e.responsible_id=u.id THEN e.responsible_name ELSE u.name END':'u.name'},revision=e.revision+1 FROM users u WHERE u.id=$4 AND e.id=$8 AND e.revision=$9 AND $10::boolean${freshDirectory?` AND (u.id=e.responsible_id OR (${activeResponsibleScope(11)}))`:''} RETURNING e.*`,[...v,id(req),req.body.revision,req.auth.role==='admin',...(freshDirectory?[initialAccessEmail]:[])])).rows[0];if(!row)throw fail(409,'Modification non autorisée ou ligne modifiée. Rechargez le registre.');res.json(row);});
  app.delete('/api/quality/errors/:id',...write,async(req,res)=>{if(req.auth.role!=='admin')throw fail(403,'Suppression réservée à l’administrateur.');if(!Number.isSafeInteger(req.body.revision)||req.body.revision<1)throw fail(400,'Version invalide.');const row=(await db.query('DELETE FROM quality_errors WHERE id=$1 AND revision=$2 RETURNING id',[id(req),req.body.revision])).rows[0];if(!row)throw fail(409,'Cette ligne a changé. Rechargez le registre avant de la supprimer.');res.json({ok:true});});

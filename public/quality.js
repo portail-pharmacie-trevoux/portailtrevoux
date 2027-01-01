@@ -58,7 +58,7 @@ export function renderQuality({container,api,isCurrent=()=>true,onOpenProcedures
   ['Suivi de la chaîne du froid','cold',open(()=>import('./quality-cold-chain.js?v=20270101-cold-chain'),'renderColdChain')],
   ['Suivi des relevés de température','temperature',open(()=>import('./temperatures.js?v=20261223-import-loading'),'renderTemperatures')],
   ['Suivi des alertes sanitaires et retraits de lots','alert',pending('Suivi des alertes sanitaires et retraits de lots')],
-  ['Suivi des erreurs de délivrance','errors',open(()=>import('./quality-errors.js?v=20261230-active-directory'),'renderQualityErrors')],
+  ['Suivi des erreurs de délivrance','errors',open(()=>import('./quality-errors.js?v=20270101-quality-admin'),'renderQualityErrors')],
   ['Suivi des appels aux prescripteurs','calls',open(()=>import('./quality-prescriber-calls.js'),'renderPrescriberCalls')],
   ['Suivi des rejets tiers payant','payments',open(()=>import('./quality-tiers-payant.js'),'renderTiersPayant')],
   ['Suivi des entretiens officinaux','interviews',pending('Suivi des entretiens officinaux')],
@@ -75,7 +75,7 @@ export function renderQuality({container,api,isCurrent=()=>true,onOpenProcedures
   const load=async()=>{data=await api('/api/quality/services');if(current())draw();};
   function draw(){
    area.replaceChildren();
-   if(data.isAdmin){const actions=el('div','','universe-actions'),add=el('button','Créer une fiche service','btn primary'),restore=el('button','Importer les icônes et évaluations 2026','btn');add.type=restore.type='button';add.onclick=()=>edit();restore.onclick=()=>importHistory();actions.append(add,restore);area.append(actions);}
+   if(data.isAdmin){const add=el('button','Créer une fiche service','btn primary');add.type='button';add.onclick=()=>edit();area.append(add);}
    if(!data.services.length)area.append(el('p','Aucune fiche service pour le moment.','empty'));
    const list=el('div','','quality-services-list');area.append(list);
    for(const row of data.services){
@@ -87,55 +87,6 @@ export function renderQuality({container,api,isCurrent=()=>true,onOpenProcedures
     if(data.isAdmin){const actions=el('div','','universe-actions'),modify=el('button','Modifier','btn'),del=el('button','Supprimer','btn');modify.type=del.type='button';modify.onclick=()=>edit(row);del.onclick=()=>{if(confirm('Supprimer la fiche « '+row.service+' » et ses évaluations ?')){del.disabled=true;void run(async()=>{try{await api('/api/quality/services/'+row.id,'DELETE',{revision:row.revision});await load();}catch(e){del.disabled=false;throw e;}});}};actions.append(modify,del);card.append(actions);}
     list.append(card);
    }
-  }
-  function importHistory(){
-   const dialog=el('dialog','','people-administration-dialog'),title=el('h3','Réimporter l’historique Render 2026'),note=el('p','Sélectionnez le fichier JSON récupéré depuis Render. Seules les icônes et évaluations 2026 manquantes sont ajoutées, lorsque le nom du service et celui du référent correspondent.','field-note');
-   const file=el('input');file.type='file';file.accept='.json,application/json';file.setAttribute('aria-label','Export des référents Render 2026');
-   const status=el('p','','field-note');status.setAttribute('role','status');
-   const results=el('div'),actions=el('div','','dialog-actions'),close=el('button','Fermer','btn'),preview=el('button','Vérifier les correspondances','btn'),apply=el('button','Importer les éléments manquants','btn primary');
-   close.type=preview.type=apply.type='button';apply.disabled=true;preview.disabled=true;
-   let bundle=null,plan=null,busy=false,imported=false;
-   const refreshButtons=()=>{file.disabled=busy||imported;close.disabled=busy;preview.disabled=busy||imported||!file.files.length;apply.disabled=busy||imported||!plan||!(plan.counts.icons+plan.counts.evaluations);};
-   const setStatus=(message,err=false)=>{status.textContent=message;status.className=err?'error':'field-note';};
-   const labels={add:'À importer',present:'Déjà présent · conservé',unmatched:'Non rapproché',absent:'—'};
-   function drawPreview(){
-    results.replaceChildren();
-    const c=plan.counts;results.append(el('p',c.icons+' icône(s) et '+c.evaluations+' évaluation(s) à importer. '+c.preservedIcons+' icône(s) et '+c.preservedEvaluations+' évaluation(s) déjà présentes seront conservées.'));
-    if(c.unmatched)results.append(el('p',c.unmatched+' fiche(s) sans correspondance unique : elles seront ignorées.','error'));
-    const list=el('div','','quality-services-list');
-    for(const row of plan.rows){
-     const card=el('article','','quality-service-card');
-     card.append(el('strong',row.service),el('p','Référent : '+row.collaborator),el('p','Icône : '+labels[row.icon],'field-note'),el('p','Évaluation 2026 : '+labels[row.evaluation],'field-note'));
-     if(row.evaluation==='add'&&!row.evaluatorMatched)card.append(el('p','Évaluateur d’origine non rapproché : aucune attribution nominative.','field-note'));
-     list.append(card);
-    }
-    results.append(list);
-   }
-   file.onchange=()=>{bundle=null;plan=null;results.replaceChildren();setStatus('');refreshButtons();};
-   preview.onclick=async()=>{
-    if(busy||!file.files.length)return;busy=true;plan=null;results.replaceChildren();setStatus('Vérification…');refreshButtons();
-    try{
-     if(file.files[0].size>2500000)throw Error('Export trop volumineux.');
-     bundle=JSON.parse(await file.files[0].text());
-     plan=await api('/api/quality/services/import-render-history','POST',{action:'preview',bundle});
-     drawPreview();setStatus('Aucune donnée n’a été modifiée.');
-    }catch(e){bundle=null;plan=null;setStatus(e.message,true);}
-    finally{busy=false;refreshButtons();}
-   };
-   apply.onclick=async()=>{
-    if(busy||!plan||!bundle||!confirm('Importer uniquement les '+plan.counts.icons+' icône(s) et '+plan.counts.evaluations+' évaluation(s) manquantes ?'))return;
-    busy=true;setStatus('Import en cours…');refreshButtons();
-    try{
-     const result=await api('/api/quality/services/import-render-history','POST',{action:'apply',bundle,fingerprint:plan.fingerprint});
-     imported=true;plan=null;bundle=null;results.replaceChildren();
-     setStatus(result.icons+' icône(s) et '+result.evaluations+' évaluation(s) importées. '+result.unmatched+' fiche(s) ignorées faute de correspondance unique.');
-    }catch(e){plan=null;setStatus(e.message,true);}
-    finally{busy=false;refreshButtons();}
-   };
-   close.onclick=()=>dialog.close();
-   dialog.addEventListener('cancel',e=>{if(busy)e.preventDefault();});
-   dialog.addEventListener('close',()=>{dialog.remove();if(imported&&current())void run(load);});
-   actions.append(close,preview,apply);dialog.append(title,note,file,status,results,actions);area.append(dialog);dialog.showModal();
   }
   function evaluation(row,year){
    const dialog=el('dialog','','service-evaluation-dialog'),form=el('form'),status=el('p','','status-line');status.setAttribute('role','status');

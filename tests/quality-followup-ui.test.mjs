@@ -14,14 +14,22 @@ test('Navigateur : statuts automatiques, saisie et historique des précisions sa
  const check=(ok,message)=>{if(!ok)throw Error(message);},pause=()=>new Promise(resolve=>setTimeout(resolve,50));
  try{
   let row={id:1,identified_date:'2026-10-01',error_date:'2026-10-01',created_at:'2026-10-01T12:00:00Z',operator_name:'Compte local',responsible_name:'Compte local',responsible_id:2,error_type:'Erreur de dosage',details:'Détail local',actions:'Actions conservées',severity:2,status:'declared',revision:1,status_history:[],error_corrected:false,correction_note:'',correction_note_history:[]};
+  let admin=true;
   const api=async(path,method='GET',body)=>{
-   if(method==='GET')return {errors:[row],people:[{id:2,name:'Compte local',active:true}],isAdmin:true,canUncheckFollowup:true,today:'2026-11-01',operatorName:'Compte local'};
+   if(method==='GET')return {errors:[row],people:[{id:2,name:'Compte local',active:true}],isAdmin:admin,canUncheckFollowup:true,today:'2026-11-01',operatorName:'Compte local'};
    if(path.endsWith('/notification')){const old=row.status,field={operator:'operator_notified',patient:'patient_notified',doctor:'doctor_notified',corrected:'corrected'}[body.target];row[field+'_at']=body.checked?'2026-11-01T12:00:00Z':null;if(body.target==='corrected')row.error_corrected=body.checked;row.status=row.error_corrected?'closed':row.patient_notified_at||row.doctor_notified_at?'in_progress':'declared';if(old!==row.status)row.status_history.push({from:old,to:row.status,by:'Compte local',at:'2026-11-01T12:00:00Z'});}
    else if(path.endsWith('/correction-note')){row.correction_note_history.push({from:row.correction_note,to:body.note,by:'Compte local',at:'2026-11-01T12:00:00Z'});row.correction_note=body.note;}
    else throw Error('Unexpected write '+path);
    row.revision++;return {...row};
   };
   const root=document.querySelector('#root');await renderQualityErrors({container:root,api,onBack(){}});
+  const menu=root.querySelector('details.admin-menu');
+  check(menu?.querySelector('summary').textContent==='Administration','Administration menu missing');
+  check(!menu.open,'Administration must be collapsed initially');
+  check(menu.querySelector('a').getAttribute('href')==='/api/quality/errors/export.xlsx','Export link missing');
+  check(!root.querySelector('.universe-actions > a[href$="export.xlsx"]'),'Export is exposed outside administration');
+  check(!root.textContent.includes('Importer le registre Render'),'Render import must be absent');
+  menu.querySelector('summary').click();check(menu.open,'Administration did not open');menu.querySelector('summary').click();
   check(root.querySelector('.quality-state-ring.declared'),'Initial state missing');
   root.querySelectorAll('input[type=checkbox]')[1].click();await pause();check(root.querySelector('.quality-state-ring.in_progress'),'Patient checkbox must advance state');
   root.querySelectorAll('input[type=checkbox]')[3].click();await pause();check(root.querySelector('.quality-state-ring.closed'),'Corrected checkbox must close');
@@ -32,6 +40,9 @@ test('Navigateur : statuts automatiques, saisie et historique des précisions sa
   check(root.textContent.includes('Première précision → Seconde précision'),'Old note must remain visible');
   root.querySelectorAll('input[type=checkbox]')[3].click();await pause();check(root.querySelector('.quality-state-ring.in_progress'),'Unchecking correction must reopen');check(root.textContent.includes('Seconde précision'),'History lost after reopening');check(root.textContent.includes('Actions conservées'),'Corrective actions lost');
   check(!root.querySelector('select[aria-label^="État de traitement"]'),'Manual status controls must be absent');
+  admin=false;await renderQualityErrors({container:root,api,onBack(){}});
+  check(!root.querySelector('details.admin-menu')&&!root.querySelector('a[href$="export.xlsx"]'),'Non-admin export is visible');
+  check(root.textContent.includes('Déclarer une erreur'),'Declaration no longer available');
   document.body.dataset.result='passed';
  }catch(e){document.body.dataset.result='failed';document.body.dataset.error=e.message;}
  </script></body></html>`));

@@ -16,26 +16,21 @@ class Element{
 }
 const find=(root,predicate)=>predicate(root)?root:root.children.map(child=>find(child,predicate)).find(Boolean);
 const wait=async predicate=>{for(let i=0;i<50;i++){if(predicate())return;await new Promise(r=>setTimeout(r,5));}throw Error('UI timeout');};
-test('Écran administrateur : aperçu puis confirmation explicite, sans écrasement',async t=>{
- const oldDoc=globalThis.document,oldConfirm=globalThis.confirm;globalThis.document={createElement:tag=>new Element(tag)};t.after(()=>{globalThis.document=oldDoc;globalThis.confirm=oldConfirm;});
- const root=new Element('main'),bundle={format:'portailplus-referents-render-2026-v1',records:[]},calls=[];
- let admin=true,confirmed=false;
- globalThis.confirm=()=>confirmed;
- const api=async(path,method='GET',body)=>{
-  if(path==='/api/quality/services')return {isAdmin:admin,services:[],people:[],year:2027};
-  assert.equal(path,'/api/quality/services/import-render-history');assert.equal(method,'POST');calls.push(body);
-  if(body.action==='preview')return {fingerprint:'test-fingerprint',counts:{icons:1,evaluations:1,preservedIcons:1,preservedEvaluations:0,unmatched:1},rows:[{service:'Service test',collaborator:'Référent test',icon:'add',evaluation:'add',evaluatorMatched:true}]};
-  return {ok:true,icons:1,evaluations:1,unmatched:1};
+test('Référents : le menu temporaire disparaît sans masquer les icônes et évaluations 2026',async t=>{
+ const oldDoc=globalThis.document;globalThis.document={createElement:tag=>new Element(tag)};t.after(()=>{globalThis.document=oldDoc;});
+ const root=new Element('main');let admin=true;
+ const api=async(path,method='GET')=>{
+  assert.equal(path,'/api/quality/services');assert.equal(method,'GET');
+  return {isAdmin:admin,services:[{id:7,service:'Service test',collaborator_name:'Référent test',missions:'Mission test',has_icon:true,icon_version:2,evaluations:{2026:'2026-10-12T10:15:00Z'},evaluation_details:{2026:{missions:[{mission:'Mission historique',percent:75}]}}}],people:[],year:2027};
  };
  const button=name=>find(root,e=>e.tagName==='button'&&e.textContent===name);
- const showServices=async()=>{renderQuality({container:root,api});button('Référents services').onclick();await wait(()=>root.textContent.includes('Aucune fiche'));};
- await showServices();button('Importer les icônes et évaluations 2026').onclick();
- let file=find(root,e=>e.type==='file');file.files=[{size:200,text:async()=>JSON.stringify(bundle)}];file.onchange();
- assert.equal(button('Importer les éléments manquants').disabled,true);
- await button('Vérifier les correspondances').onclick();assert.equal(calls.length,1);assert.equal(calls[0].action,'preview');assert.match(root.textContent,/Aucune donnée n’a été modifiée/);
- assert.equal(button('Importer les éléments manquants').disabled,false);
- await button('Importer les éléments manquants').onclick();assert.equal(calls.length,1);
- confirmed=true;await button('Importer les éléments manquants').onclick();assert.equal(calls.length,2);assert.equal(calls[1].fingerprint,'test-fingerprint');assert.equal(calls[1].action,'apply');assert.match(root.textContent,/1 icône\(s\) et 1 évaluation\(s\) importées/);
- button('Fermer').onclick();await wait(()=>!find(root,e=>e.tagName==='dialog'));
- admin=false;await showServices();assert.equal(button('Importer les icônes et évaluations 2026'),undefined);
+ const showServices=async()=>{renderQuality({container:root,api});button('Référents services').onclick();await wait(()=>root.textContent.includes('Service test'));};
+ await showServices();
+ assert.ok(button('Créer une fiche service'));assert.ok(!button('Importer les icônes et évaluations 2026'));
+ const image=find(root,e=>e.tagName==='img');assert.equal(image.src,'/api/quality/services/7/icon?v=2');
+ const evaluation=find(root,e=>e.tagName==='button'&&e.textContent.startsWith('Évaluation 2026'));assert.ok(evaluation);evaluation.onclick();
+ assert.match(root.textContent,/Mission historique/);assert.match(root.textContent,/75 %/);
+ assert.ok(!button('Enregistrer l’évaluation'));
+ button('Fermer').onclick();
+ admin=false;await showServices();assert.ok(!button('Créer une fiche service'));assert.ok(!button('Importer les icônes et évaluations 2026'));assert.ok(find(root,e=>e.tagName==='button'&&e.textContent.startsWith('Évaluation 2026')));
 });

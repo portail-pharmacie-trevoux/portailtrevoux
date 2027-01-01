@@ -10,7 +10,7 @@ export function scalingoHomepage({bento=false}={}){
   const afterShortcut=original.indexOf('</div>',end);
   if(start<0||end<start||afterShortcut<end)throw Error('Expected Scalingo home grid');
   const menu=readFileSync(new URL('./scalingo-bento-menu.html',import.meta.url),'utf8');
-  return (original.slice(0,start)+menu+original.slice(afterShortcut+6)).replace('/app.js?v=20261204-pdf-limit','/app.js?v=20270101-render-services-import').replace('/styles.css?v=20261203-conversations','/styles.css?v=20270101-cold-chain').replace('</head>','<link rel="stylesheet" href="/bento-menu.css?v=20261230-leave-flow"><link rel="stylesheet" href="/chuck-assistant.css?v=3"></head>');
+  return (original.slice(0,start)+menu+original.slice(afterShortcut+6)).replace('/app.js?v=20261204-pdf-limit','/app.js?v=20270101-quality-admin').replace('/styles.css?v=20261203-conversations','/styles.css?v=20270101-cold-chain').replace('</head>','<link rel="stylesheet" href="/bento-menu.css?v=20261230-leave-flow"><link rel="stylesheet" href="/chuck-assistant.css?v=3"></head>');
  }
  const tile=/<button\b[^>]*data-universe="Outils de calculs rapides"[^>]*>[\s\S]*?<\/button>/g;
  if([...original.matchAll(tile)].length!==1)throw Error('Expected exactly one calculation tile');

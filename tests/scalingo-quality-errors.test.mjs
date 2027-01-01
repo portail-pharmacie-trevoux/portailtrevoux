@@ -10,7 +10,7 @@ const universe="Outils d'aide à la démarche qualité",origin='https://portailp
 test('Scalingo : seules les méthodes et routes exactes du registre et du suivi lié sont ouvertes',()=>{
  const allowed={GET:['/api/quality/errors','/api/quality/errors/export.xlsx','/api/quality/prescriber-calls'],POST:['/api/quality/errors','/api/quality/prescriber-calls'],PUT:['/api/quality/errors/1','/api/quality/errors/1/status','/api/quality/errors/1/notification','/api/quality/errors/1/correction-note','/api/quality/prescriber-calls/2'],DELETE:['/api/quality/errors/1']};
  for(const [method,paths]of Object.entries(allowed))for(const path of paths)assert.equal(isScalingoQualityErrorRoute({method,path}),true,method+' '+path);
- for(const [method,path]of [['PATCH','/api/quality/errors/1'],['POST','/api/quality/errors/1'],['POST','/api/quality/errors/import'],['GET','/api/quality/errors/1'],['DELETE','/api/quality/prescriber-calls/1'],['PUT','/api/quality/errors/0'],['PUT','/api/quality/errors/1/email'],['POST','/api/quality/errors/1/notification'],['POST','/api/quality/errors/extra'],['POST','/api/quality/other']])assert.equal(isScalingoQualityErrorRoute({method,path}),false,method+' '+path);
+ for(const [method,path]of [['PATCH','/api/quality/errors/1'],['POST','/api/quality/errors/1'],['POST','/api/quality/errors/import'],['POST','/api/quality/errors/import-render'],['GET','/api/quality/errors/1'],['DELETE','/api/quality/prescriber-calls/1'],['PUT','/api/quality/errors/0'],['PUT','/api/quality/errors/1/email'],['POST','/api/quality/errors/1/notification'],['POST','/api/quality/errors/extra'],['POST','/api/quality/other']])assert.equal(isScalingoQualityErrorRoute({method,path}),false,method+' '+path);
 });
 test('HTTP Scalingo : création, lecture, modification, notifications, état, export et appels sans contourner les permissions',async t=>{
  let actor={id:1,name:'Administrateur local',email:'admin-test@portailplus.invalid',role:'admin',active:true,must_change:false,csrf:'csrf',rights:[universe],edit_rights:[universe],permissions_configured:true};
@@ -71,7 +71,8 @@ test('HTTP Scalingo : création, lecture, modification, notifications, état, ex
  const admin={...actor};actor={...actor,id:3,name:'Lecteur local',role:'employee',edit_rights:[]};
  let response=await send(root);assert.equal(response.status,200);assert.equal((await response.json()).errors[0].can_edit,false);
  assert.equal((await send(root,'POST',body)).status,403);assert.equal((await send(root+'/900/notification','PUT',{target:'patient',checked:true,revision:1})).status,403);assert.equal(writes,0);
- actor={...actor,edit_rights:[universe]};
+ assert.equal((await send(root+'/export.xlsx')).status,403);
+ actor={...actor,edit_rights:[universe]};assert.equal((await send(root+'/export.xlsx')).status,403);
  response=await send(root,'POST',{...body,createdBy:999,operatorName:'Forged'});assert.equal(response.status,200,await response.clone().text());let row=await response.json();assert.equal(row.created_by,3);assert.equal(row.operator_name,'Lecteur local');
  for(const [method,path,b]of [['PUT',root+'/1',{...body,revision:1}],['DELETE',root+'/1',{revision:1}]])assert.equal((await send(path,method,b)).status,403);
  actor=admin;response=await send(root+'/1','PUT',{...body,details:'Correction technique',revision:1});assert.equal(response.status,200);assert.equal((await response.json()).revision,2);
