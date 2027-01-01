@@ -58,6 +58,7 @@ export function scalingoUniverseBoundary(db,allowsPortalUser=()=>true){
   // Quality has explicit declarant/pharmacist/referent rules in its handlers.
   // Bulk temperature uploads retain the configured write privilege.
   const qualityOperation=universe==="Outils d'aide à la démarche qualité"&&(
+   ((req.method==='POST'&&(path==='/api/quality/cold-chain'||/^\/api\/quality\/cold-chain\/[1-9]\d*\/transfer$/.test(path))))||
    /^\/api\/quality\/(?:errors|prescriber-calls|tiers-payant|services)(?:\/|$)/.test(path)||
    /^\/api\/quality\/temperatures\/[^/]+(?:\/comments(?:\/[1-9]\d*)?)?$/.test(path)&&path!=='/api/quality/temperatures/import'
   );

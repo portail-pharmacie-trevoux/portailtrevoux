@@ -30,6 +30,7 @@ import {isScalingoQualityErrorRoute} from './scalingo-quality-errors-preview.mjs
 import {isScalingoTrainingImport,registerScalingoTrainingDocuments} from './scalingo-training-documents-preview.mjs';
 import {ensureScalingoTrainingDocumentsSchema} from './ensure-scalingo-training-documents-schema.mjs';
 import {ensureScalingoSentMessageSchema} from './ensure-scalingo-sent-message-schema.mjs';
+import {ensureScalingoColdChainSchema} from './ensure-scalingo-cold-chain-schema.mjs';
 import {registerScalingoMusic,isScalingoMusicImport} from './scalingo-music-preview.mjs';
 import {registerScalingoSchedulePublication} from './scalingo-schedule-publication-preview.mjs';
 import {registerScalingoNewsThreads} from './scalingo-news-threads-preview.mjs';
@@ -73,6 +74,7 @@ try{
  // before accepting HTTP requests. Never seed, purge or recreate business data.
  await db.query('ALTER TABLE team_messages ADD COLUMN IF NOT EXISTS title TEXT CHECK (title IS NULL OR char_length(title)<=120)');
  await ensureScalingoSentMessageSchema(db);
+ await ensureScalingoColdChainSchema(db);
  const temperatureSchema=await ensureScalingoTemperatureSchema(db);
  console.log('Scalingo temperature schema ready; columns added: '+temperatureSchema.added.join(','));
  const qualitySchema=await ensureScalingoQualityFollowupSchema(db);
@@ -140,6 +142,7 @@ try{
    // Exact import/detail routes only; app-level authentication and CSRF still run.
    if(isScalingoTemperatureRoute(req))return next();
    if(isScalingoQualityErrorRoute(req))return next();
+   if((['GET','POST'].includes(req.method)&&req.path==='/api/quality/cold-chain')||(req.method==='POST'&&/^\/api\/quality\/cold-chain\/[1-9]\d*\/transfer$/.test(req.path)))return next();
    const permittedApi=(req.method==='POST'&&['/api/login','/api/logout'].includes(req.path))||(req.method==='GET'&&['/api/me','/api/calendar','/api/google/status','/api/users','/api/schedule','/api/schedule-posts','/api/schedule-templates','/api/leave-requests','/api/publications','/api/news/recipients','/api/news','/api/news/sent','/api/procedures','/api/hr/documents','/api/hr/signatures','/api/laboratories','/api/laboratories/responsibles','/api/quality/services','/api/merchandising','/api/merchandising/plan','/api/merchandising/impact','/api/merchandising/promotions','/api/merchandising/documents','/api/challenges','/api/challenges/options','/api/quality/errors','/api/quality/temperatures','/api/quality/tiers-payant'].includes(req.path));
    // Real roster import: staging-only, exact 16-person Render roster, once, no invitations.
    if(req.method==='POST'&&req.path==='/api/collaborateurs/import'){

@@ -19,6 +19,7 @@ import {announceVersion11} from './version-announcement.mjs';
 import {registerTemperatures} from './temperatures.mjs';
 import {temperatureMaintenance} from './temperature-maintenance.mjs';
 import {registerQualityErrors} from './quality-errors.mjs';
+import {registerQualityColdChain} from './quality-cold-chain.mjs';
 import {registerQualityTraining} from './quality-training.mjs';
 import {registerQualityServices} from './quality-services.mjs';
 import {importPortalManuals} from './portal-manuals.mjs';
@@ -109,6 +110,7 @@ export function createApp(db,config) {
   registerTemperatures({app,db,auth,ready,admin,csrf,viewUniverse,fail,assessmentCompatibility:config.temperatureAssessmentCompatibility===true,uploadParser:express.json({limit:'22mb'})});
   registerTiersPayant({app,db,auth,ready,csrf,viewUniverse,fail,uploadParser:express.json({limit:'200kb'})});
   registerQualityErrors({app,db,auth,ready,csrf,viewUniverse,fail,freshDirectory:config.menuOnly===true,initialAccessEmail:config.initialAccessEmail});
+  registerQualityColdChain({app,db,auth,ready,csrf,viewUniverse,fail});
   registerQualityTraining({app,db,auth,ready,viewUniverse,fail,structuredFields:config.trainingAttestationsEnabled===true,freshDirectory:config.menuOnly===true,initialAccessEmail:config.initialAccessEmail});
   if(config.trainingAttestationsEnabled===true)registerTrainingAttestationImport({app,db,auth,ready,csrf,viewUniverse,fail,freshDirectory:config.menuOnly===true,initialAccessEmail:config.initialAccessEmail});
   registerQualityServices({app,db,auth,ready,admin,csrf,viewUniverse,fail,freshDirectory:config.menuOnly===true,initialAccessEmail:config.initialAccessEmail,uploadParser:express.json({limit:'3mb'})});
