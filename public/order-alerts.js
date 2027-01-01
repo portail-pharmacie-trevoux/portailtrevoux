@@ -2,11 +2,12 @@ export const orderAlertTypes={late:'Commande en retard',soon:'À commander sous 
 const date=value=>String(value).replace(/\b(\d{4})-(\d{2})-(\d{2})\b/g,'$3-$2-$1');
 export function orderAlerts(r,day,due=r.nextOrder??r.initialNextOrder??''){
  if(r.suspended)return [];
- const last=new Date(day+'T12:00:00Z');last.setUTCDate(last.getUTCDate()+7);const end=last.toISOString().slice(0,10),waiting=!!r.confirmation&&(!r.delivery||Date.parse(r.confirmation.at)>Date.parse(r.delivery.at)),alerts=[];
+ const last=new Date(day+'T12:00:00Z');last.setUTCDate(last.getUTCDate()+7);const end=last.toISOString().slice(0,10),waiting=!!r.confirmation&&(!r.delivery||r.cycleVersion!==2&&Date.parse(r.confirmation.at)>Date.parse(r.delivery.at)),deliveryFirst=r.cycleVersion===2&&!!r.delivery&&!r.confirmation,alerts=[];
  if(!due)alerts.push({code:'unplanned',text:'Sans date de prochaine commande.'});
  if(waiting)alerts.push({code:'waiting',text:'Commande passée le '+date(r.confirmation.date||'date inconnue')+' mais non délivrée.'});
- if(due&&!waiting&&due<day)alerts.push({code:'late',text:'Commande en retard depuis le '+date(due)+'.'});
- if(due&&!waiting&&due>=day&&due<=end)alerts.push({code:'soon',text:'Commande à passer pour le '+date(due)+'.'});
+ if(deliveryFirst)alerts.push({code:'incomplete',text:'Commande délivrée : validation de la commande passée manquante.'});
+ if(due&&!waiting&&!deliveryFirst&&due<day)alerts.push({code:'late',text:'Commande en retard depuis le '+date(due)+'.'});
+ if(due&&!waiting&&!deliveryFirst&&due>=day&&due<=end)alerts.push({code:'soon',text:'Commande à passer pour le '+date(due)+'.'});
  const missing=[];if(!r.frequency)missing.push('fréquence');if(!r.treatment?.trim())missing.push('traitement');if(!r.mode?.trim())missing.push('mode de commande');if(missing.length)alerts.push({code:'incomplete',text:'À compléter : '+missing.join(', ')+'.'});
  return alerts;
 }

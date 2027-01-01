@@ -37,7 +37,7 @@ test('Scalingo : suivi collaborateur après Ente, sans accès aux modifications 
  const server=app.listen(0);t.after(()=>server.close());const url='http://127.0.0.1:'+server.address().port+'/api/order-planning';
  const write=(method,path,body,token='valid')=>fetch(url+path,{method,headers:{'content-type':'application/json','x-csrf-token':token},body:JSON.stringify(body)});
  const schedule=(revision,nextOrder,extra={},token='valid')=>write('PUT','/1/schedule',{revision,nextOrder,...extra},token);
- const check=(kind,enabled,revision)=>write('POST','/1/'+kind,{enabled,revision});
+ const check=(kind,enabled,revision,cycle='current')=>write('POST','/1/'+kind,{enabled,revision,cycle});
  let r=await schedule(1,'2027-01-06');assert.equal(r.status,403);assert.equal((await r.json()).code,'MFA_REQUIRED');
  for(const kind of ['confirmation','delivery'])assert.equal((await check(kind,true,1)).status,403);
  assert.equal(row.revision,1);
@@ -51,13 +51,13 @@ test('Scalingo : suivi collaborateur après Ente, sans accès aux modifications 
  r=await schedule(1,'2027-01-06');assert.equal(r.status,200);assert.equal((await r.json()).nextOrder,'2027-01-06');
  assert.equal((await schedule(1,'2027-01-07')).status,409);
  r=await check('confirmation',true,2);assert.equal(r.status,200);let record=await r.json();assert.equal(record.confirmation.initials,'CE');assert.equal(record.confirmation.date,'2027-01-04');assert.equal(record.nextOrder,'2027-01-06');
- r=await check('delivery',true,3);assert.equal(r.status,200);record=await r.json();assert.equal(record.delivery.initials,'CE');assert.equal(record.nextOrder,'2027-02-01');
- r=await schedule(4,'2027-02-03');assert.equal(r.status,200);record=await r.json();assert.equal(record.nextOrder,'2027-02-03');assert.equal(record.delivery.date,'2027-01-04');assert.equal(record.frequency,28);
+ r=await check('delivery',true,3);assert.equal(r.status,200);record=await r.json();assert.equal(record.previousCycle.delivery.initials,'CE');assert.equal(record.previousCycle.confirmation.initials,'CE');assert.equal(record.confirmation,undefined);assert.equal(record.delivery,undefined);assert.equal(record.nextOrder,'2027-02-01');
+ r=await schedule(4,'2027-02-03');assert.equal(r.status,200);record=await r.json();assert.equal(record.nextOrder,'2027-02-03');assert.equal(record.previousCycle.delivery.date,'2027-01-04');assert.equal(record.frequency,28);
  assert.equal((await (await fetch(url)).json())[0].nextOrder,'2027-02-03');
  r=await schedule(5,'');assert.equal(r.status,200);assert.equal((await r.json()).nextOrder,'2027-02-01');
  r=await schedule(6,'2027-02-03');assert.equal(r.status,200);
- r=await check('delivery',false,7);assert.equal(r.status,200);record=await r.json();assert.equal(record.delivery,undefined);assert.equal(record.nextOrder,'2027-01-06');
- r=await check('confirmation',false,8);assert.equal(r.status,200);assert.equal((await r.json()).confirmation,undefined);
+ r=await check('delivery',false,7,'previous');assert.equal(r.status,200);record=await r.json();assert.equal(record.previousCycle.delivery,undefined);assert.equal(record.nextOrder,'2027-02-03');
+ r=await check('confirmation',false,8,'previous');assert.equal(r.status,200);assert.equal((await r.json()).previousCycle.confirmation,undefined);
  assert.equal(decrypt(row.content,secret).treatment,initial.treatment);assert.equal(decrypt(row.content,secret).comments,initial.comments);assert.equal(decrypt(row.content,secret).frequency,initial.frequency);
  const allowed={...user};user={...user,rights:[]};assert.equal((await schedule(9,'2027-01-08')).status,403);user=null;assert.equal((await check('confirmation',true,9)).status,401);user=allowed;now+=orderIdleMs;
  r=await schedule(9,'2027-01-08');assert.equal(r.status,403);assert.equal((await r.json()).code,'MFA_REQUIRED');assert.equal(row.revision,9);

@@ -21,7 +21,35 @@ export function validateOrderPlan(body,fail,delivery=null){
 export function orderInitials(user){
  const parts=[user.first_name,user.last_name].filter(Boolean);const names=parts.length?parts:(user.name||'').trim().split(/\s+/);return names.map(n=>Array.from(n.trim())[0]||'').join('').toLocaleUpperCase('fr').slice(0,8)||'?';
 }
-export const orderNextDate=data=>data.manualNextOrder||(data.delivery?.date&&data.frequency?shiftDate(data.delivery.date,data.frequency):(data.initialNextOrder||''));
+// The original schema has only one pair of stamps. Convert it on read and persist
+// on the next write, without inventing a missing stamp or changing its author/date.
+export function normalizeOrderCycles(data){
+ if(data.cycleVersion===2)return {...data,previousCycle:data.previousCycle?{...data.previousCycle}:null};
+ const result={...data,cycleVersion:2,previousCycle:null};
+ if(data.delivery){
+  const confirmedAfterDelivery=data.confirmation&&Date.parse(data.confirmation.at||data.confirmation.date)>Date.parse(data.delivery.at||data.delivery.date);
+  result.previousCycle={delivery:data.delivery,priorNextOrder:data.initialNextOrder||''};
+  if(data.confirmation&&!confirmedAfterDelivery){result.previousCycle.confirmation=data.confirmation;delete result.confirmation;}
+  delete result.delivery;
+ }
+ return result;
+}
+const deliveryBasis=data=>data.cycleVersion===2?data.previousCycle?.delivery:data.delivery;
+export const orderNextDate=data=>data.manualNextOrder||(deliveryBasis(data)?.date&&data.frequency?shiftDate(deliveryBasis(data).date,data.frequency):(data.cycleVersion===2?data.previousCycle?.priorNextOrder??data.initialNextOrder??'':data.initialNextOrder||''));
+export function updateOrderCycle(data,{cycle='current',kind,enabled,stamp,fail}){
+ if(!['current','previous'].includes(cycle)||!['confirmation','delivery'].includes(kind))throw fail(400,'Cycle invalide.');
+ data=normalizeOrderCycles(data);
+ if(cycle==='previous'&&!data.previousCycle)throw fail(409,'Aucun cycle précédent à corriger.');
+ const target=cycle==='previous'?data.previousCycle:data;
+ // Repeated clicks must never replace a previously recorded author or time.
+ if(enabled){if(!target[kind])target[kind]=stamp;}else delete target[kind];
+ if(cycle==='current'&&data.confirmation&&data.delivery){
+  data.previousCycle={confirmation:data.confirmation,delivery:data.delivery,priorNextOrder:orderNextDate(data)};
+  delete data.confirmation;delete data.delivery;delete data.manualNextOrder;
+ }
+ data.nextOrder=orderNextDate(data);
+ return data;
+}
 const orderNames=new Intl.Collator('fr',{sensitivity:'base'});
 export const compareOrders=(a,b)=>orderNames.compare(a.lastName.trim(),b.lastName.trim());
 function orderDay(now){const p=Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Paris',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(now).map(p=>[p.type,p.value]));return p.year+'-'+p.month+'-'+p.day;}
@@ -29,7 +57,8 @@ export function registerOrderPlanning({app,db,auth,ready,csrf,viewUniverse,editU
  const universe="Outils d'aide aux commandes",access=viewUniverse(universe),guard=[auth,ready,editUniverse(universe),csrf],trackingGuard=allowTeamOrderTracking?[auth,ready,access,csrf]:guard;
  const manager=async(req,res,next)=>{if(!await canManageOrderTools(db,req.auth))throw fail(403,'Ces outils sont réservés aux administrateurs et au référent du service commandes programmées.');next();};
  app.get('/api/order-planning/options',auth,ready,access,async(req,res)=>res.json({canManage:await canManageOrderTools(db,req.auth),canTrack:allowTeamOrderTracking}));
- const clean=row=>{const data=decrypt(row.content,secret);return {id:row.id,revision:row.revision,...data,nextOrder:orderNextDate(data)};};
+ const readData=row=>{const data=decrypt(row.content,secret);return allowTeamOrderTracking?normalizeOrderCycles(data):data;};
+ const clean=row=>{const data=readData(row);return {id:row.id,revision:row.revision,...data,nextOrder:orderNextDate(data)};};
  app.get('/api/order-planning',auth,ready,access,async(req,res)=>{
   const rows=(await db.query('SELECT id,revision,content FROM order_planning')).rows.map(clean);
   rows.sort(compareOrders);res.json(rows);
@@ -37,10 +66,10 @@ export function registerOrderPlanning({app,db,auth,ready,csrf,viewUniverse,editU
  app.get('/api/order-planning/export.xlsx',auth,ready,access,manager,async(req,res)=>{
   const rows=(await db.query('SELECT id,revision,content FROM order_planning')).rows.map(clean);
   rows.sort(compareOrders);
-  const day=orderDay(now());res.set({'Content-Type':'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet','Content-Disposition':'attachment; filename=commandes-programmees-'+day+'.xlsx','Cache-Control':'no-store'}).send(exportOrderWorkbook(rows,day));
+  const day=orderDay(now());res.set({'Content-Type':'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet','Content-Disposition':'attachment; filename=commandes-programmees-'+day+'.xlsx','Cache-Control':'no-store'}).send(exportOrderWorkbook(rows,day,{twoCycles:allowTeamOrderTracking}));
  });
  const createOrder=async(req,res)=>{
-  const data=validateOrderPlan(req.body,fail);
+  const validated=validateOrderPlan(req.body,fail),data=allowTeamOrderTracking?normalizeOrderCycles(validated):validated;
   const row=(await db.query('INSERT INTO order_planning(content,updated_by) VALUES($1,$2) RETURNING id,revision,content',[encrypt(data,secret),req.auth.id])).rows[0];res.status(201).json(clean(row));
  };
  app.post('/api/order-planning',...guard,createOrder);
@@ -49,7 +78,7 @@ export function registerOrderPlanning({app,db,auth,ready,csrf,viewUniverse,editU
   const id=Number(req.params.id);if(!Number.isSafeInteger(id)||id<1||!Number.isSafeInteger(req.body?.revision))throw fail(400,'Actualisez la ligne avant de la modifier.');
   const current=(await db.query('SELECT id,revision,content FROM order_planning WHERE id=$1',[id])).rows[0];
   if(!current||current.revision!==req.body.revision)throw fail(409,'Cette ligne a changé. Rechargez le tableau.');
-  const previous=decrypt(current.content,secret),data={...previous,...validateOrderPlan({...req.body,nextOrder:previous.delivery?(previous.initialNextOrder||''):(req.body.nextOrder??previous.initialNextOrder??'')},fail,previous.delivery)};
+  const previous=readData(current),basis=deliveryBasis(previous),data={...previous,...validateOrderPlan({...req.body,nextOrder:basis?(previous.initialNextOrder||''):(req.body.nextOrder??previous.initialNextOrder??'')},fail,basis)};data.nextOrder=orderNextDate(data);
   const row=(await db.query('UPDATE order_planning SET content=$2,updated_by=$3,updated_at=now(),revision=revision+1 WHERE id=$1 AND revision=$4 RETURNING id,revision,content',[id,encrypt(data,secret),req.auth.id,req.body.revision])).rows[0];
   if(!row)throw fail(409,'Cette ligne a changé. Rechargez le tableau avant de continuer.');res.json(clean(row));
  });
@@ -61,40 +90,36 @@ export function registerOrderPlanning({app,db,auth,ready,csrf,viewUniverse,editU
   if(nextOrder)validDate(nextOrder);
   const current=(await db.query('SELECT id,revision,content FROM order_planning WHERE id=$1',[id])).rows[0];
   if(!current||current.revision!==revision)throw fail(409,'Cette ligne a changé. Rechargez le tableau.');
-  const data=decrypt(current.content,secret);
+  const data=readData(current);
   delete data.manualNextOrder;
-  if(data.delivery?.date){if(nextOrder&&nextOrder!==orderNextDate(data))data.manualNextOrder=nextOrder;}
+  if(deliveryBasis(data)?.date){if(nextOrder&&nextOrder!==orderNextDate(data))data.manualNextOrder=nextOrder;}
+  else if(data.previousCycle)data.previousCycle.priorNextOrder=nextOrder;
   else data.initialNextOrder=nextOrder;
   data.nextOrder=orderNextDate(data);
   const row=(await db.query('UPDATE order_planning SET content=$2,updated_by=$3,updated_at=now(),revision=revision+1 WHERE id=$1 AND revision=$4 RETURNING id,revision,content',[id,encrypt(data,secret),req.auth.id,revision])).rows[0];
   if(!row)throw fail(409,'Cette ligne a changé. Rechargez le tableau.');res.json(clean(row));
  });
- app.post('/api/order-planning/:id/confirmation',...trackingGuard,async(req,res)=>{
-  const id=Number(req.params.id);if(!Number.isSafeInteger(id)||id<1||!Number.isSafeInteger(req.body?.revision)||typeof req.body.enabled!=='boolean')throw fail(400,'Validation invalide.');
+ const trackingStamp=req=>{const timestamp=now();return {date:orderDay(timestamp),at:timestamp.toISOString(),initials:orderInitials(req.auth),userId:req.auth.id};};
+ const changeTracking=kind=>async(req,res)=>{
+  const id=Number(req.params.id),{enabled,revision,cycle='current'}=req.body||{};
+  if(!Number.isSafeInteger(id)||id<1||!Number.isSafeInteger(revision)||typeof enabled!=='boolean'||!['current','previous'].includes(cycle)||(!allowTeamOrderTracking&&cycle!=='current'))throw fail(400,'Validation invalide.');
   const current=(await db.query('SELECT id,revision,content FROM order_planning WHERE id=$1',[id])).rows[0];
-  if(!current||current.revision!==req.body.revision)throw fail(409,'Cette ligne a changé. Rechargez le tableau.');
-  const data=decrypt(current.content,secret);
-  if(req.body.enabled){const timestamp=now();data.confirmation={date:orderDay(timestamp),at:timestamp.toISOString(),initials:orderInitials(req.auth),userId:req.auth.id};}
-  else delete data.confirmation;
-  const row=(await db.query('UPDATE order_planning SET content=$2,updated_by=$3,updated_at=now(),revision=revision+1 WHERE id=$1 AND revision=$4 RETURNING id,revision,content',[id,encrypt(data,secret),req.auth.id,req.body.revision])).rows[0];
+  if(!current||current.revision!==revision)throw fail(409,'Cette ligne a changé. Rechargez le tableau.');
+  let data=readData(current);
+  if(allowTeamOrderTracking)data=updateOrderCycle(data,{cycle,kind,enabled,stamp:trackingStamp(req),fail});
+  else {
+   if(enabled)data[kind]=trackingStamp(req);else delete data[kind];
+   if(kind==='delivery'){delete data.manualNextOrder;data.nextOrder=orderNextDate(data);}
+  }
+  const row=(await db.query('UPDATE order_planning SET content=$2,updated_by=$3,updated_at=now(),revision=revision+1 WHERE id=$1 AND revision=$4 RETURNING id,revision,content',[id,encrypt(data,secret),req.auth.id,revision])).rows[0];
   if(!row)throw fail(409,'Cette ligne a changé. Rechargez le tableau.');res.json(clean(row));
- });
- app.post('/api/order-planning/:id/delivery',...trackingGuard,async(req,res)=>{
-  const id=Number(req.params.id);if(!Number.isSafeInteger(id)||id<1||!Number.isSafeInteger(req.body?.revision)||typeof req.body.enabled!=='boolean')throw fail(400,'Délivrance invalide.');
-  const current=(await db.query('SELECT id,revision,content FROM order_planning WHERE id=$1',[id])).rows[0];
-  if(!current||current.revision!==req.body.revision)throw fail(409,'Cette ligne a changé. Rechargez le tableau.');
-  const data=decrypt(current.content,secret);
-  if(req.body.enabled){const timestamp=now();data.delivery={date:orderDay(timestamp),at:timestamp.toISOString(),initials:orderInitials(req.auth),userId:req.auth.id};}else delete data.delivery;
-  // The next delivery (or undoing it) starts a new calculation.
-  delete data.manualNextOrder;
-  data.nextOrder=orderNextDate(data);
-  const row=(await db.query('UPDATE order_planning SET content=$2,updated_by=$3,updated_at=now(),revision=revision+1 WHERE id=$1 AND revision=$4 RETURNING id,revision,content',[id,encrypt(data,secret),req.auth.id,req.body.revision])).rows[0];
-  if(!row)throw fail(409,'Cette ligne a changé. Rechargez le tableau.');res.json(clean(row));
- });
+ };
+ app.post('/api/order-planning/:id/confirmation',...trackingGuard,changeTracking('confirmation'));
+ app.post('/api/order-planning/:id/delivery',...trackingGuard,changeTracking('delivery'));
  app.post('/api/order-planning/:id/suspension',...guard,async(req,res)=>{
   const id=Number(req.params.id);if(!Number.isSafeInteger(id)||id<1||!Number.isSafeInteger(req.body?.revision)||typeof req.body.enabled!=='boolean')throw fail(400,'Suspension invalide.');
   const current=(await db.query('SELECT id,revision,content FROM order_planning WHERE id=$1',[id])).rows[0];if(!current||current.revision!==req.body.revision)throw fail(409,'Cette ligne a changé. Rechargez le tableau.');
-  const data=decrypt(current.content,secret);data.suspended=req.body.enabled;
+  const data=readData(current);data.suspended=req.body.enabled;
   const row=(await db.query('UPDATE order_planning SET content=$2,updated_by=$3,updated_at=now(),revision=revision+1 WHERE id=$1 AND revision=$4 RETURNING id,revision,content',[id,encrypt(data,secret),req.auth.id,req.body.revision])).rows[0];if(!row)throw fail(409,'Cette ligne a changé. Rechargez le tableau.');res.json(clean(row));
  });
  app.delete('/api/order-planning/:id',...guard,async(req,res)=>{
