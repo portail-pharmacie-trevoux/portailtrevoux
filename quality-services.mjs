@@ -1,8 +1,10 @@
 import {scalingoActiveDirectoryWhere} from './collaborateurs.mjs';
+import {registerServiceHistoryImport} from './quality-service-history-import.mjs';
 
 export const missionLines=value=>value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
 export function registerQualityServices({app,db,auth,ready,admin,csrf,viewUniverse,fail,uploadParser,freshDirectory=false,initialAccessEmail=null}) {
  const read=[auth,ready,viewUniverse("Outils d'aide à la démarche qualité")],write=[...read,admin,csrf];
+ registerServiceHistoryImport({app,db,write,uploadParser,fail});
  const id=req=>{const n=Number(req.params.id);if(!Number.isSafeInteger(n)||n<1)throw fail(400,'Fiche invalide.');return n;};
  const validate=b=>{if(!Number.isSafeInteger(b.collaboratorId)||b.collaboratorId<1||typeof b.service!=='string'||!b.service.trim()||b.service.length>200||typeof b.missions!=='string'||b.missions.length>5000)throw fail(400,'Renseignez le collaborateur, le service et des missions de 5 000 caractères maximum.');return [b.collaboratorId,b.service.trim(),b.missions.trim()];};
  const columns=`s.id,s.collaborator_id,s.service,s.missions,s.revision,s.icon_version,(s.icon_content IS NOT NULL) AS has_icon,COALESCE(u.name,s.collaborator_name) AS collaborator_name,COALESCE((SELECT jsonb_object_agg(e.year,e.evaluated_at) FROM quality_service_evaluations e WHERE e.service_id=s.id),'{}'::jsonb) AS evaluations,COALESCE((SELECT jsonb_object_agg(e.year,jsonb_build_object('missions',e.mission_scores,'date',e.evaluated_at)) FROM quality_service_evaluations e WHERE e.service_id=s.id),'{}'::jsonb) AS evaluation_details`;
