@@ -1,3 +1,4 @@
+import {compareCalendarEntries} from './order-sort.js?v=20270101-alphabetical';
 import {readOrderExcel} from './order-import.js';
 const header=['PORTAIL+ CALENDRIER CHIFFRE V1','Calendrier chiffré'];
 const el=(tag,text='',cls='')=>{const n=document.createElement(tag);n.textContent=text;if(cls)n.className=cls;return n;};
@@ -56,7 +57,7 @@ export function openCalendarImport({api,isCurrent,onApplied}){
    const sheets=await readOrderExcel(file.files[0]);if(sheets.length!==1||JSON.stringify(sheets[0].rows[0])!==JSON.stringify(header))throw Error('Choisissez le fichier chiffré exporté depuis le bouton de transfert Render.');
    rows=sheets[0].rows.slice(1).map(row=>{if(row.length!==2)throw Error('Fichier de transfert invalide.');return row;});
    const result=await api('/api/order-planning/calendar-transfer/preview','POST',{key:key.value.trim(),rows});if(!isCurrent())return;
-   entries=result.entries;
+   entries=[...result.entries].sort(compareCalendarEntries);
    const table=el('table'),head=el('tr');['Importer','Fiche HDS / ligne Excel','Calendrier HDS','Calendrier Render proposé','État'].forEach(v=>head.append(el('th',v)));table.append(head);
    const counts={};for(const e of entries){
     counts[e.status]=(counts[e.status]||0)+1;

@@ -1,4 +1,5 @@
-import {openCalendarExport,openCalendarImport} from './order-calendar-transfer.js?v=20270101-calendar-transfer';
+import {compareOrderIdentity,compareOrderNumbers} from './order-sort.js?v=20270101-alphabetical';
+import {openCalendarExport,openCalendarImport} from './order-calendar-transfer.js?v=20270101-alphabetical';
 import {orderAlerts,orderAlertIcon,orderAlertTypes} from './order-alerts.js?v=20270101-two-cycles';
 import {protectOrderSpace} from './order-mfa.js';
 import {openOrderImport} from './order-import.js';
@@ -15,8 +16,11 @@ async function renderOrderTable({container,api,canEdit,isCurrent,excelOnly=false
  function filterRows(){const todayParts=Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Paris',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date()).map(p=>[p.type,p.value]));const today=todayParts.year+'-'+todayParts.month+'-'+todayParts.day,limit=new Date(today+'T12:00:00Z');limit.setUTCDate(limit.getUTCDate()+7);const end=limit.toISOString().slice(0,10);const terms=normalize(search.value).trim().split(/\s+/).filter(Boolean);for(const row of body.children){const text=normalize(('#'+(row.dataset.orderId||'')+' ')+['NOM','PRÉNOM','TRAITEMENT'].map(key=>row.querySelector('[aria-label^="'+key+' ·"]')?.value||'').join(' '));const suspended=row.dataset.suspended==='true',due=row.querySelector('[aria-label^="DATE PROCHAINE"]')?.value,waiting=row.dataset.waiting==='true',deliveryFirst=row.dataset.deliveryFirst==='true',matches=stateFilter.value==='all'||(stateFilter.value==='suspended'?suspended:!suspended&&(stateFilter.value==='waiting'?waiting:stateFilter.value==='late'?!!due&&due<today&&!waiting&&!deliveryFirst:!!due&&due>=today&&due<=end&&!waiting&&!deliveryFirst));row.classList.toggle('hidden',!matches||!terms.every(term=>text.includes(term)));}updateEmpty();}
  stateFilter.addEventListener('change',filterRows);search.addEventListener('input',filterRows);search.addEventListener('search',filterRows);
  const empty=node('p','Aucune commande programmée.','empty');
- const names=new Intl.Collator('fr',{sensitivity:'base'}),rowSavers=new WeakMap();
- function sortRows(){const items=[...body.children];items.sort((a,b)=>sortChoice.value==='number'?(Number(a.dataset.orderId)||Infinity)-(Number(b.dataset.orderId)||Infinity):names.compare(a.querySelector('[aria-label^="NOM ·"]')?.value.trim()||'\uffff',b.querySelector('[aria-label^="NOM ·"]')?.value.trim()||'\uffff'));items.forEach(r=>body.append(r));}
+ const rowSavers=new WeakMap(),rowInputs=new WeakMap();
+ function sortRows(){
+  const identity=row=>{const inputs=rowInputs.get(row);return {id:row.dataset.orderId,lastName:inputs?.lastName.value,firstName:inputs?.firstName.value};};
+  const items=[...body.children];items.sort((a,b)=>sortChoice.value==='number'?compareOrderNumbers(a.dataset.orderId,b.dataset.orderId):compareOrderIdentity(identity(a),identity(b)));items.forEach(r=>body.append(r));
+ }
  function updateEmpty(){const visible=[...body.children].some(row=>!row.classList.contains('hidden'));empty.textContent=body.children.length?'Aucune commande ne correspond à votre recherche.':'Aucune commande programmée.';empty.classList.toggle('hidden',visible);}
  function addRow(record={mode:'grossiste'}){
   const row=node('article','','order-plan-row '+(record.id?'':'order-plan-dirty')),inputs={},actions=node('div','','order-plan-actions'),status=node('span','','order-plan-status');status.setAttribute('role','status');let saved={...record},changed=false;const number=node('strong'),numberCell=node('div','','order-plan-number'),alertsArea=node('div','','order-row-alerts');numberCell.append(number,alertsArea);
@@ -61,7 +65,7 @@ async function renderOrderTable({container,api,canEdit,isCurrent,excelOnly=false
   const suspend=node('button','Suspendre','btn small');suspend.type='button';
   const save=node('button','Enregistrer','btn small primary order-plan-save'),remove=node('button',saved.id?'Supprimer':'Retirer','btn small order-plan-remove');suspend.classList.add('order-plan-suspend');save.type=remove.type='button';save.disabled=!!saved.id;remove.disabled=!canManageRecords;if(!canManageRecords){suspend.title=remove.title='Action réservée aux collaborateurs ayant le droit de modifier les commandes.';}
   function dirty(){if(canTrack){changed=true;row.classList.add('order-plan-dirty');save.disabled=false;checksState();suspend.disabled=true;status.textContent='À enregistrer';}}
-  inputs.lastName.addEventListener('change',sortRows);
+  rowInputs.set(row,inputs);inputs.lastName.addEventListener('change',sortRows);inputs.firstName.addEventListener('change',sortRows);
   for(const input of Object.values(inputs))input.addEventListener('input',()=>{dirty();drawAlerts();filterRows();});
   inputs.frequency.addEventListener('input',calculate);
   function busy(value){row.classList.toggle('order-plan-busy',value);Object.entries(inputs).forEach(([key,i])=>i.disabled=value||!canEditField(key));save.disabled=value;remove.disabled=value||!canManageRecords;suspend.disabled=value||!canManageRecords||!saved.id||changed;checksState(value);}
@@ -101,10 +105,10 @@ async function renderOrderTable({container,api,canEdit,isCurrent,excelOnly=false
  };if(canManage)managementActions.append(exportButton,exportStatus);
  if(options.calendarTransfer==='import'){
   const transferButton=node('button','Importer le calendrier Render (Excel chiffré)','btn primary');transferButton.type='button';
-  transferButton.onclick=()=>{if(body.querySelector('.order-plan-dirty,.order-plan-busy')){exportStatus.textContent='Enregistrez les modifications en cours avant le transfert.';return;}openCalendarImport({api,isCurrent,onApplied:async()=>{const updated=await api('/api/order-planning');if(isCurrent()){body.replaceChildren();updated.forEach(addRow);updateEmpty();}}});};
+  transferButton.onclick=()=>{if(body.querySelector('.order-plan-dirty,.order-plan-busy')){exportStatus.textContent='Enregistrez les modifications en cours avant le transfert.';return;}openCalendarImport({api,isCurrent,onApplied:async()=>{const updated=await api('/api/order-planning');if(isCurrent()){body.replaceChildren();updated.forEach(addRow);sortRows();updateEmpty();}}});};
   managementActions.append(transferButton);
  }
- rows.forEach(addRow);const top=node('div','','universe-toolbar order-universe-toolbar');toolbar.classList.add('universe-actions');top.append(toolbar);if(canManage)root.append(management);if(excelOnly){if(canTrack)root.append(node('p','Modifiez la prochaine date puis cliquez sur Enregistrer. Les cases sont horodatées avec vos initiales. Lorsque ACT DEL est complet, il devient PREC DEL et la prochaine échéance est recalculée.','field-note'));root.append(searchBox,stateFilter,empty,wrap);}else root.append(notice,top,searchBox,empty,wrap);container.replaceChildren(root);updateEmpty();
+ rows.forEach(addRow);sortRows();const top=node('div','','universe-toolbar order-universe-toolbar');toolbar.classList.add('universe-actions');top.append(toolbar);if(canManage)root.append(management);if(excelOnly){if(canTrack)root.append(node('p','Modifiez la prochaine date puis cliquez sur Enregistrer. Les cases sont horodatées avec vos initiales. Lorsque ACT DEL est complet, il devient PREC DEL et la prochaine échéance est recalculée.','field-note'));root.append(searchBox,stateFilter,empty,wrap);}else root.append(notice,top,searchBox,empty,wrap);container.replaceChildren(root);updateEmpty();
  const saveChanges=async()=>{
   if(body.querySelector('.order-plan-busy')||document.querySelector('.order-import-dialog[open],.order-plan-dialog[open]'))throw Error('Terminez l’opération ou fermez la fenêtre ouverte avant de quitter.');
   root.inert=true;

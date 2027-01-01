@@ -1,3 +1,4 @@
+import {compareOrderIdentity} from './public/order-sort.js';
 import express from 'express';
 import {registerCalendarImport} from './order-calendar-transfer-import.mjs';
 import {canManageOrderTools} from './order-service.mjs';
@@ -52,8 +53,7 @@ export function updateOrderCycle(data,{cycle='current',kind,enabled,stamp,fail})
  data.nextOrder=orderNextDate(data);
  return data;
 }
-const orderNames=new Intl.Collator('fr',{sensitivity:'base'});
-export const compareOrders=(a,b)=>orderNames.compare(a.lastName.trim(),b.lastName.trim());
+export const compareOrders=compareOrderIdentity;
 function orderDay(now){const p=Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Paris',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(now).map(p=>[p.type,p.value]));return p.year+'-'+p.month+'-'+p.day;}
 export function registerOrderPlanning({app,db,auth,ready,csrf,viewUniverse,editUniverse,fail,secret,allowTeamOrderTracking=false,now=()=>new Date()}){
  const universe="Outils d'aide aux commandes",access=viewUniverse(universe),guard=[auth,ready,editUniverse(universe),csrf],trackingGuard=allowTeamOrderTracking?[auth,ready,access,csrf]:guard;
