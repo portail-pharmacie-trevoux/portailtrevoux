@@ -5,7 +5,7 @@ echo La tache s'executera sous votre compte Windows, uniquement si vous etes con
 echo Aucun mot de passe n'est demande ni enregistre par ce script.
 set "ROOT=%LOCALAPPDATA%\PortailPlusVeille"
 if not exist "%ROOT%\Extension" mkdir "%ROOT%\Extension"
-for %%F in (manifest.json background.js inspection.js index.html options.js style.css README.md) do (
+for %%F in (manifest.json background.js inspection.js medifroid-worker.js medifroid-folder.js medifroid-report.js index.html options.js style.css README.md) do (
  copy /Y "%~dp0%%F" "%ROOT%\Extension\%%F" >nul || goto failed
 )
 for %%F in (Ouvrir_Chrome_veille.cmd Relancer_si_necessaire.cmd Arreter_demarrage_Windows.cmd) do (

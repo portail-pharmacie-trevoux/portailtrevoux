@@ -1,6 +1,7 @@
 // No supplier credentials, page contents, browsing history or cookies are
 // uploaded. Only the exact CIP and an enumerated availability are returned.
 import {inspectStock} from './inspection.js';
+import {registerMedifroid,medifroidAction} from './medifroid-worker.js';
 const ids=['ocp','cerp'],alarm='portail-stock-watch';
 let busy=false;
 const pause=ms=>new Promise(resolve=>setTimeout(resolve,ms));
@@ -131,6 +132,7 @@ async function schedule(){
  await chrome.alarms.create(alarm,{periodInMinutes:0.5});
  void tick();
 }
+registerMedifroid();
 chrome.alarms.onAlarm.addListener(a=>{if(a.name===alarm)void tick();});
 chrome.runtime.onInstalled.addListener(()=>void schedule());
 chrome.runtime.onStartup.addListener(()=>void schedule());
@@ -138,6 +140,7 @@ chrome.action.onClicked.addListener(()=>chrome.runtime.openOptionsPage());
 chrome.runtime.onMessage.addListener((message,sender,send)=>{
  if(sender.id!==chrome.runtime.id||!sender.url?.startsWith(chrome.runtime.getURL('')))return;
  (async()=>{
+  if(message.action?.startsWith('medifroid-'))return medifroidAction(message.action);
   if(message.action==='setup')return call(await store(),'setup');
   if(message.action==='open'){
    const config=await store(),{suppliers}=await call(config,'setup');

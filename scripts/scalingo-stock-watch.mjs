@@ -5,6 +5,7 @@ import {registerScalingoWwwRedirect} from './scalingo-www-redirect.mjs';
 import {canAccess,canModify,digest,encrypt,decrypt} from '../security.mjs';
 import {validStockEan,stockAlertMessage} from './scalingo-stock-alerts.mjs';
 import {claimStockTasks,pairStockWorker,readWorkerStatus,reportStockTasks,revokeStockWorker,setStockWorkerMode,workerBearer} from './scalingo-stock-worker.mjs';
+import {authorizeMedifroid,planMedifroidHistory,previewMedifroidHistory,importMedifroidHistory,medifroidHistoryFailure} from './scalingo-medifroid-watch.mjs';
 import {readStockAutomation,saveStockAutomation,validateStockAutomation,stockVariables} from './scalingo-stock-automation.mjs';
 
 export const stockUniverse='STOCKS EN TENSION'; // stable existing permission key
@@ -81,6 +82,16 @@ export function registerScalingoStockWatch(gate,db,config){
  router.post('/worker/setup',async(req,res)=>res.json(await claimStockTasks(db,workerBearer(req),{getSuppliers,setup:true})));
  router.post('/worker/tasks',json,async(req,res)=>res.json(await claimStockTasks(db,workerBearer(req),{getSuppliers,dashboardOpen:req.body?.dashboardOpen===true})));
  router.post('/worker/report',express.json({limit:'256kb'}),async(req,res)=>res.json(await reportStockTasks(db,workerBearer(req),req.body,{getSuppliers,allowRecipient:config.allowsPortalUser||((u)=>u.active===true&&u.email!=='admin-test@portailplus.invalid'&&['admin','employee'].includes(u.role))})));
+ const medifroidUploadAuth=async(req,res,next)=>{
+  await authorizeMedifroid(db,workerBearer(req));
+  if(!req.is('application/json'))throw fail(415,'Rapport JSON attendu.');
+  next();
+ };
+ router.post('/worker/medifroid/plan',json,async(req,res)=>res.json(await planMedifroidHistory(db,workerBearer(req),req.body)));
+ router.post('/worker/medifroid/preview',medifroidUploadAuth,express.json({limit:'9mb'}),async(req,res)=>res.json(await previewMedifroidHistory(db,workerBearer(req),req.body)));
+ router.post('/worker/medifroid/history',medifroidUploadAuth,express.json({limit:'9mb'}),async(req,res)=>res.json(await importMedifroidHistory(db,workerBearer(req),req.body)));
+ router.post('/worker/medifroid/failure',json,async(req,res)=>res.json(await medifroidHistoryFailure(db,workerBearer(req),req.body)));
+
  router.use(read);
  const monitoring=async()=>{const configuredSuppliers=await getSuppliers(db);const worker=await readWorkerStatus(db,new Date(),{configuredSuppliers});const configured=Object.keys(configuredSuppliers).length;return {...worker,configured,monitoringActive:worker.online&&worker.withinSchedule&&configured>0};};
  const list=async()=>{

@@ -1,3 +1,4 @@
+import {pairMedifroid,revokeMedifroid,readMedifroidStatus,mergeMedifroidRecords} from './scripts/scalingo-medifroid-watch.mjs';
 import {temperatureCoverage} from './temperature-coverage.mjs';
 import {parseTemperatureWorkbook} from './temperature-xlsx.mjs';
 import {monthlySummary,parisStamp,stampMs,reviewedExcursions,dailyValidations} from './temperature-analysis.mjs';
@@ -12,6 +13,11 @@ export function registerTemperatures({app,db,auth,ready,admin,csrf,viewUniverse,
   ? "(to_jsonb(c)->>'revision')::integer AS revision, (to_jsonb(c)->>'updated_at')::timestamptz AS updated_at"
   : 'revision, updated_at';
  const asStamp="to_char(recorded_at AT TIME ZONE 'UTC','YYYY-MM-DD HH24:MI:SS')";
+ // The automatic collector is enabled only on the Scalingo HDS profile.
+ if(assessmentCompatibility){
+  app.post('/api/quality/temperatures/medifroid/pair',...read,admin,csrf,async(req,res)=>{res.set('Cache-Control','no-store');res.json(await pairMedifroid(db));});
+  app.delete('/api/quality/temperatures/medifroid/pair',...read,admin,csrf,async(req,res)=>res.json(await revokeMedifroid(db)));
+ }
  app.get('/api/quality/temperatures',...read,async(req,res)=>{
   const month=validMonth(req.query.month),sensors=(await db.query('SELECT * FROM temperature_sensors ORDER BY name,id')).rows;
   // Use complete retained episodes so validation survives midnight/month boundaries.
@@ -38,7 +44,8 @@ export function registerTemperatures({app,db,auth,ready,admin,csrf,viewUniverse,
    EXTRACT(EPOCH FROM min(local_time)::time) AS first_seconds,EXTRACT(EPOCH FROM max(local_time)::time) AS last_seconds,COALESCE(max(gap),0) AS max_gap
    FROM samples GROUP BY sensor_id,to_char(local_time,'YYYY-MM-DD') ORDER BY sensor_id,day`)).rows;
   const coverage=temperatureCoverage(sensors,daily,today());
-  res.json({month,today:today(),isAdmin:req.auth.role==='admin',sensors:summaries,imports,references,coverage});
+  const medifroid=assessmentCompatibility?await readMedifroidStatus(db):null;
+  res.json({month,medifroid,today:today(),isAdmin:req.auth.role==='admin',sensors:summaries,imports,references,coverage});
  });
  app.get('/api/quality/temperatures/:sensor',...read,async(req,res)=>{
   const month=validMonth(req.query.month),sensor=(await db.query('SELECT * FROM temperature_sensors WHERE id=$1',[req.params.sensor])).rows[0];if(!sensor)throw fail(404,'Sonde introuvable.');
@@ -54,6 +61,11 @@ export function registerTemperatures({app,db,auth,ready,admin,csrf,viewUniverse,
   for(const s of parsed.sensors)for(const [time,value]of s.readings){const ms=stampMs(time);if(ms<cutoff.getTime()){expired++;continue;}if(ms>now+600000)throw fail(400,'L’export contient un relevé futur : '+parisStamp(time));rows.push({sensor:s.id,time:time.replace(' ','T')+'Z',value});}
   if(!rows.length)throw fail(400,'Aucun relevé dans les trois dernières années.');
   const client=await db.connect();try{await client.query('BEGIN');await client.query('SELECT pg_advisory_xact_lock(783410)');
+   if(parsed.medifroid){
+    const r={...parsed.medifroid,records:parsed.medifroid.records.filter(x=>stampMs(x.time)>=cutoff.getTime())};
+    const result=await mergeMedifroidRecords(client,r,{operatorName:req.auth.name,importedBy:req.auth.id,fileName:b.fileName,rejectConflicts:true});await client.query('COMMIT');
+    res.json({added:result.added,ignored:result.ignored+expired,expired,sensors:1,lastMonth:parisStamp(r.records.at(-1).time).slice(0,7),ambiguous:r.ambiguous});return;
+   }
    for(const s of parsed.sensors)await client.query('INSERT INTO temperature_sensors(id,name) VALUES($1,$1) ON CONFLICT DO NOTHING',[s.id]);
    let added=0,ignored=parsed.duplicates+expired;
    for(let i=0;i<rows.length;i+=5000){const batch=JSON.stringify(rows.slice(i,i+5000));const conflicts=await client.query(`SELECT 1 FROM jsonb_to_recordset($1::jsonb) AS r(sensor text,time timestamptz,value double precision) JOIN temperature_readings t ON t.sensor_id=r.sensor AND t.recorded_at=r.time WHERE t.value<>r.value LIMIT 1`,[batch]);if(conflicts.rows.length)throw fail(409,'Une température diffère d’un relevé déjà enregistré au même horaire. Aucun relevé n’a été modifié.');const inserted=await client.query(`INSERT INTO temperature_readings(sensor_id,recorded_at,value) SELECT sensor,time,value FROM jsonb_to_recordset($1::jsonb) AS r(sensor text,time timestamptz,value double precision) ON CONFLICT DO NOTHING`,[batch]);added+=inserted.rowCount;ignored+=rows.slice(i,i+5000).length-inserted.rowCount;}

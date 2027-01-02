@@ -1,6 +1,25 @@
-<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Portail+ — Veille stocks</title><link rel="stylesheet" href="style.css"></head><body>
-<main><header><span>PORTAIL+</span><h1>Produits en tension</h1><p>Veille automatique · toutes les 10 minutes</p></header>
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Portail+ — Veille automatique</title><link rel="stylesheet" href="style.css"></head><body>
+<main><header><span>PORTAIL+</span><h1>Veille automatique</h1><p>Produits en tension · toutes les 10 minutes</p></header>
 <section><h2>1. Associer ce poste</h2><label>Adresse HTTPS de Portail+<input id="portal" type="url" placeholder="https://…" required></label><label>Clé d’association (Administration de la tuile)<input id="key" type="password" autocomplete="off"></label><button id="save">Associer le poste</button><button id="disconnect" class="secondary">Dissocier localement</button><p id="pairing" role="status"></p></section>
 <section><h2>2. Autoriser et connecter les grossistes</h2><p>Autorisez uniquement les sites configurés, puis ouvrez les onglets réservés. Connectez-vous directement chez chaque grossiste. Aucun identifiant ne transite par l’extension.</p><button id="authorize">Autoriser les sites de consultation</button><div class="buttons"><button id="ocp" class="secondary">Ouvrir OCP</button><button id="cerp" class="secondary">Ouvrir CERP Astera</button></div><p>Si un onglet est bloqué ou a été réutilisé, fermez-le puis cliquez de nouveau sur le grossiste. La session Chrome est conservée.</p><p id="providers" role="status"></p></section>
 <section><h2>3. Surveillance</h2><label class="check"><input id="enabled" type="checkbox"> Activer les contrôles sur ce poste</label><p id="schedule"></p><p id="signal" role="status"></p><p>Chrome doit rester ouvert et l’ordinateur éveillé. Aucun achat ni ajout au panier. La règle horaire ou l’ouverture de cet onglet est définie dans Portail+.</p></section>
+<section><h2>4. Températures — Médifroid</h2>
+<p>Contrôle indépendant des stocks toutes les 10 minutes, tant que Chrome est ouvert et le poste éveillé. Connectez-vous directement sur Médifroid. Le test transmet le rapport à Portail+ uniquement pour en vérifier le format, sans enregistrer de mesure.</p>
+<label>Adresse HTTPS de Portail+<input id="medifroidPortal" type="url" placeholder="https://portailplus-officine.fr"></label>
+<label>Clé dédiée (Démarche qualité → Relevés de température → Administration)<input id="medifroidKey" type="password" autocomplete="off"></label>
+<button id="medifroidSave">Associer Médifroid</button><button id="medifroidDisconnect" class="secondary">Dissocier Médifroid</button><p id="medifroidPair" role="status"></p>
+<div class="buttons"><button id="medifroidOpen" class="secondary">Autoriser et ouvrir Médifroid</button><button id="medifroidTest" class="secondary">Tester les quatre exports (sans enregistrement)</button></div>
+<p>Dans les téléchargements de Chrome, créez un sous-dossier nommé <strong>PortailPlusMedifroid</strong>. Sélectionnez seulement ce dossier et autorisez sa lecture permanente si Chrome le propose. Le téléchargement des rapports XLSX doit se faire sans dialogue « Enregistrer sous » dans le profil dédié.</p>
+<button id="medifroidFolder" class="secondary">Choisir le dossier réservé</button><p id="medifroidFolderStatus" role="status"></p>
+<details><summary>Liens des quatre graphiques (seulement si la détection automatique échoue)</summary>
+<label>2103A0BF<input id="medifroidLink2103A0BF" type="url" placeholder="Copier l’adresse de la courbe"></label>
+<label>2103A0E6<input id="medifroidLink2103A0E6" type="url" placeholder="Copier l’adresse de la courbe"></label>
+<label>2103A10F<input id="medifroidLink2103A10F" type="url" placeholder="Copier l’adresse de la courbe"></label>
+<label>2103A140<input id="medifroidLink2103A140" type="url" placeholder="Copier l’adresse de la courbe"></label>
+<button id="medifroidLinksSave" class="secondary">Enregistrer les liens</button></details>
+<p>Le test utilise les rapports « Dernières 24h ». Vérifiez les quatre identifiants, températures et dates. Après activation, le rattrapage utilise les rapports de 7 ou 30 jours, puis revient aux contrôles de 24h.</p>
+<pre id="medifroidPreview" style="white-space:pre-wrap"></pre><p id="medifroidSignal" role="status"></p>
+<label class="check"><input id="medifroidEnabled" type="checkbox"> Activer les relevés automatiques</label>
+<p>Les rapports XLSX contiennent toutes les mesures disponibles sur la période, y compris les archives et périodes de maintenance. Les fichiers temporaires créés automatiquement sont supprimés après import réussi, sauf conflit ou anomalie. Conservez les alertes Médifroid.</p>
+</section>
 </main><script type="module" src="options.js"></script></body></html>
