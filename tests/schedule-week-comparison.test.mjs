@@ -21,6 +21,10 @@ test('A/B models are selected explicitly by name, not by their order or other na
 test('Odd ISO week numbers default to A and even week numbers to B, with no arbitrary fallback',()=>{
  const choices=weekComparisonChoices(templates);
  for(let week=1;week<=53;week++)assert.equal(defaultWeekComparisonId(choices,week),week%2?'12':'15');
+ assert.equal(defaultWeekComparisonId(choices,53,'2026-12-28'),'15');
+ assert.equal(defaultWeekComparisonId(choices,1,'2027-01-04'),'12');
+ assert.equal(defaultWeekComparisonId(choices,2,'2027-01-11'),'15');
+ assert.equal(defaultWeekComparisonId(choices,53,'2032-12-27'),'12');
  assert.equal(defaultWeekComparisonId(choices,0),'');
  assert.equal(defaultWeekComparisonId(choices,54),'');
  assert.equal(defaultWeekComparisonId(choices,undefined),'');
@@ -90,11 +94,11 @@ test('Automatic comparison loads immediately and manual selection (including no 
   const cell=new FakeElement('td');
   return mountWeeklyComparison({header:new FakeElement('th'),rows:[{cell,userId:1,total:18*60+45}],templates,
    api:async path=>{calls.push(path);return {...reference,id:Number(path.split('/').pop())};},
-   isCurrent:()=>true,weekNumber,selectedId:byWeek.get(week),onSelection:id=>byWeek.set(week,id)});
+   isCurrent:()=>true,weekNumber,weekStart:week,selectedId:byWeek.get(week),onSelection:id=>byWeek.set(week,id)});
  };
  const week53=mount('2026-12-28',53);
- assert.equal(week53.value,'12');
- assert.equal(calls.at(-1),'/api/schedule-templates/12');
+ assert.equal(week53.value,'15');
+ assert.equal(calls.at(-1),'/api/schedule-templates/15');
  const week1=mount('2027-01-04',1);
  assert.equal(week1.value,'12');
  week1.value='15';await week1.onchange();
@@ -103,7 +107,7 @@ test('Automatic comparison loads immediately and manual selection (including no 
  assert.equal(mount('2027-01-18',3).value,'12');
  week1.value='';await week1.onchange();
  assert.equal(mount('2027-01-04',1).value,'');
- assert.equal(mount('2026-12-28',53).value,'12');
+ assert.equal(mount('2026-12-28',53).value,'15');
 });
 test('Weekly grid keeps the independent template paste action and restricts comparison to admins',()=>{
  const source=readFileSync(new URL('../public/schedule-review.js',import.meta.url),'utf8');
@@ -111,7 +115,7 @@ test('Weekly grid keeps the independent template paste action and restricts comp
  assert.match(source,/total\+=workMinutes\(entry\)/);
  assert.match(source,/if\(user\.role==='admin'\)mountWeeklyComparison\(\{/);
  assert.match(source,/header:grid\.tHead\.rows\[0\]\.cells\[8\]/);
- assert.ok(source.includes("weekNumber:Number(isoWeek(monday).split('-W')[1])"));
+ assert.ok(source.includes("weekNumber:Number(isoWeek(monday).split('-W')[1]),weekStart:week"));
  assert.match(source,/selectedId:comparisonByWeek\.get\(week\)/);
  assert.match(source,/onSelection:id=>comparisonByWeek\.set\(week,id\)/);
  assert.match(source,/save\('\/apply-template'/);

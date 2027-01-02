@@ -12,11 +12,12 @@ export function weekComparisonChoices(templates){
  }));
 }
 
-// ISO week parity resets with the ISO year (week 53 and week 1 are both A).
+// ISO week parity, except the pharmacy's confirmed historical reference for 2026-W53.
 // Never choose an unrelated or ambiguous reference automatically.
-export function defaultWeekComparisonId(choices,weekNumber){
+export function defaultWeekComparisonId(choices,weekNumber,weekStart){
  if(!Number.isInteger(weekNumber)||weekNumber<1||weekNumber>53)return '';
- const matching=choices.filter(choice=>choice.letter===(weekNumber%2?'A':'B'));
+ const letter=weekNumber===53&&weekStart==='2026-12-28'?'B':weekNumber%2?'A':'B';
+ const matching=choices.filter(choice=>choice.letter===letter);
  return matching.length===1?matching[0].id:'';
 }
 
@@ -40,7 +41,7 @@ export function formatWeeklyDifference(value){
 
 // Read-only comparison. Discard responses for an earlier selector value or an
 // earlier rendering of the week; do not touch the live plan or the template.
-export function mountWeeklyComparison({header,rows,templates,api,isCurrent,weekNumber,selectedId,onSelection=()=>{}}){
+export function mountWeeklyComparison({header,rows,templates,api,isCurrent,weekNumber,weekStart,selectedId,onSelection=()=>{}}){
  const choices=weekComparisonChoices(templates),select=document.createElement('select');
  select.className='schedule-week-comparison-select';
  select.setAttribute('aria-label','Semaine type de comparaison');
@@ -83,7 +84,7 @@ export function mountWeeklyComparison({header,rows,templates,api,isCurrent,weekN
   }
  };
  select.onchange=update;
- const initialId=selectedId??defaultWeekComparisonId(choices,weekNumber);
+ const initialId=selectedId??defaultWeekComparisonId(choices,weekNumber,weekStart);
  select.value=choices.some(c=>c.id===String(initialId))?String(initialId):'';
  if(select.value)void update();
  return select;

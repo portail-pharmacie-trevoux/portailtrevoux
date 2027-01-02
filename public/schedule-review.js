@@ -2,7 +2,7 @@ import {mountWeekImport} from './schedule-week-import.js?v=1';
 import {renderScheduleDay,mealIcon} from './schedule-day.js?v=20261223-week-meals';
 import {showScheduleMenu,mountSchedulePosts} from './schedule-tools.js?v=20261201-planning';
 import {workMinutes} from './schedule-model.js';
-import {mountWeeklyComparison,formatWeeklyHours} from './schedule-week-comparison.js?v=2';
+import {mountWeeklyComparison,formatWeeklyHours} from './schedule-week-comparison.js?v=3';
 
 const localDate = new Intl.DateTimeFormat('en-CA', {
   timeZone:'Europe/Paris', year:'numeric', month:'2-digit', day:'2-digit'
@@ -313,7 +313,7 @@ export function mountScheduleReview(panels,{api,user,root,editScheduleDay,paintS
           }
           if(user.role==='admin')mountWeeklyComparison({
             header:grid.tHead.rows[0].cells[8],rows:comparisonRows,templates,api,isCurrent:current,
-            weekNumber:Number(isoWeek(monday).split('-W')[1]),
+            weekNumber:Number(isoWeek(monday).split('-W')[1]),weekStart:week,
             selectedId:comparisonByWeek.get(week),onSelection:id=>comparisonByWeek.set(week,id)
           });
           output.append(grid);
