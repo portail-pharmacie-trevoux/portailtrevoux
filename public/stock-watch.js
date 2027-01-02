@@ -1,5 +1,5 @@
 export async function renderStockWatch({container,api,isAdmin,isCurrent}){
- const css='/stock-watch.css?v=1';if(!document.querySelector('link[data-stock-watch]')){const link=document.createElement('link');link.rel='stylesheet';link.href=css;link.setAttribute('data-stock-watch','');document.head.append(link);}
+ const css='/stock-watch.css?v=20270102-start-guide';if(!document.querySelector('link[data-stock-watch]')){const link=document.createElement('link');link.rel='stylesheet';link.href=css;link.setAttribute('data-stock-watch','');document.head.append(link);}
  const el=(tag,text='',cls='')=>{const node=document.createElement(tag);node.textContent=text;if(cls)node.className=cls;return node;};
  const button=(text,action,cls='btn')=>{const b=el('button',text,cls);b.type='button';b.onclick=action;return b;};
  const formatDate=value=>value&&Number.isFinite(Date.parse(value))?new Intl.DateTimeFormat('fr-FR',{timeZone:'Europe/Paris',dateStyle:'short',timeStyle:'short'}).format(new Date(value)):'—';
@@ -11,12 +11,22 @@ export async function renderStockWatch({container,api,isAdmin,isCurrent}){
    target.append(el('small',label+(check.checkedAt?' · '+formatDate(check.checkedAt):''),'stock-watch-check-time stock-watch-check-error'));
   }
  };
+ const guide=el('section','','stock-watch-start-guide');guide.setAttribute('aria-label','Mise en route de la veille');
+ guide.append(el('h3','Comment démarrer la veille automatique ?'));
+ const steps=el('ol');
+ for(const step of [
+  'Sur le poste de déballage, allumer l’ordinateur et ouvrir Chrome.',
+  'Cliquer sur Extensions (icône puzzle), puis sur « Portail+ — Veille produits en tension ».',
+  'Cliquer sur « Ouvrir OCP » et « Ouvrir CERP Astera », puis se connecter chez chaque grossiste si nécessaire.',
+  'Cocher « Activer les contrôles sur ce poste ». Laisser Chrome et l’onglet de veille ouverts, ordinateur éveillé.'
+ ])steps.append(el('li',step));
+ guide.append(steps,el('p','Contrôle automatique toutes les 10 minutes, selon la règle affichée ci-dessous. Pas besoin d’ouvrir ChatGPT. En cas de problème de connexion ou de poste non associé, prévenir un administrateur.','field-note'));
  const status=el('p','','status-line');status.setAttribute('role','status');
  const controls=el('div','','stock-watch-controls');
  const tableWrap=el('div','','stock-watch-table');
  const summary=el('p','','stock-watch-summary');
  const activity=el('p','','field-note');activity.setAttribute('role','status');
- container.replaceChildren(controls,summary,activity,status,tableWrap);
+ container.replaceChildren(guide,controls,summary,activity,status,tableWrap);
  let pending=false;
  const run=async(action)=>{
   if(pending||!isCurrent())return;pending=true;

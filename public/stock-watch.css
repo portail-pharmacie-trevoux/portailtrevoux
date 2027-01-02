@@ -15,3 +15,9 @@
 .stock-watch-supplier h3,.stock-watch-supplier p{margin:0}
 .stock-watch-check-time{display:block;color:#56647a;font-size:.78rem;font-weight:400;line-height:1.45;margin-top:5px}
 .stock-watch-check-error{color:#a62332}
+
+.stock-watch-start-guide{background:#f4f8f8;border:1px solid #d5e6e3;border-left:4px solid #08786d;border-radius:12px;padding:14px 18px;margin:0 0 20px;line-height:1.55}
+.stock-watch-start-guide h3{margin:0 0 8px;font-size:1rem;color:#145d57}
+.stock-watch-start-guide ol{margin:0;padding-inline-start:1.4em;font-size:.92rem}
+.stock-watch-start-guide li+li{margin-top:3px}
+.stock-watch-start-guide p{margin:9px 0 0}

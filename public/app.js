@@ -339,7 +339,7 @@ async function openUniverse(name,{menuRoot=false}={}){
     q('#content').replaceChildren(status);
     const isCurrent=()=>request===universeViewRequest&&currentUniverse===name&&status.isConnected&&!!session;
     try{
-      const {renderStockWatch}=await import('/stock-watch.js?v=20261231-progressive');
+      const {renderStockWatch}=await import('/stock-watch.js?v=20270102-start-guide');
       if(isCurrent()){
         const view=node('section');
         q('#content').replaceChildren(view);
