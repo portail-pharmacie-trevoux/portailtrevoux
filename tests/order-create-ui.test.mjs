@@ -47,6 +47,9 @@ test('Bouton en tête, création complète en HDS, classement après enregistrem
  const container=await mount(true),root=container.children[0];
  const add=root.all().find(n=>n.tagName==='button'&&n.textContent==='Ajouter une commande programmée');
  assert.ok(root.children[0].all().includes(add));
+ const topActions=root.children[0].all().filter(n=>n.tagName==='button');
+ assert.deepEqual(topActions.map(n=>n.textContent),['Ajouter une commande programmée','Passer en mode calendrier']);
+ assert.equal(noCreate.all().some(n=>n.tagName==='button'&&n.textContent==='Passer en mode calendrier'),true);
  const list=root.querySelector('.order-plan-list');assert.equal(list.children[0].dataset.orderId,'1');
  add.onclick();const draft=list.children[0];assert.equal(draft.dataset.orderId,'');
  const fields=[['NOM','Zorro'],['PRÉNOM','Exemple'],['TRAITEMENT','Fictif'],['COMMENTAIRES','Note'],['MODE DE COMMANDE','grossiste'],['FRÉQUENCE','28'],['DATE PROCHAINE','2027-02-04']];
