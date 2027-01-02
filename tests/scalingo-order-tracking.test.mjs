@@ -44,12 +44,12 @@ test('Scalingo : suivi collaborateur après Ente, sans accès aux modifications 
  assert.equal((await write('PUT','/1/schedule',{revision:1,mode:'direct labo'})).status,403);
  assert.equal(row.revision,1);
  unlockedAt=now; // Model the database session immediately after a valid personal Ente challenge.
- assert.deepEqual(await (await fetch(url+'/options')).json(),{canManage:false,canTrack:true,canCreate:false});
+ assert.deepEqual(await (await fetch(url+'/options')).json(),{canManage:false,canTrack:true,canCreate:false,canEditDetails:false});
  assert.equal((await schedule(1,'2027-01-06',{},'bad')).status,403);
  assert.equal((await schedule(1,'2027-02-30')).status,400);
- assert.equal((await schedule(1,'2027-01-06',{treatment:'Forbidden'})).status,400);
+ assert.equal((await schedule(1,'2027-01-06',{treatment:'Forbidden'})).status,403);
  assert.equal((await write('PUT','/1/schedule',{revision:1,mode:'invalide'})).status,400);
- assert.equal((await write('PUT','/1/schedule',{revision:1,mode:'direct labo',lastName:'Forbidden'})).status,400);
+ assert.equal((await write('PUT','/1/schedule',{revision:1,mode:'direct labo',lastName:'Forbidden'})).status,403);
  assert.equal((await write('PUT','/1/schedule',{revision:1,mode:'direct labo'},'bad')).status,403);
  for(const [method,path,body] of [['PUT','/1',{...initial,revision:1}],['POST','',initial],['POST','/import',initial],['POST','/1/suspension',{enabled:true,revision:1}],['DELETE','/1',{revision:1}]])assert.equal((await write(method,path,body)).status,403);
  assert.equal((await fetch(url+'/export.xlsx')).status,403);
@@ -71,10 +71,26 @@ test('Scalingo : suivi collaborateur après Ente, sans accès aux modifications 
  r=await check('suspension',true,9);assert.equal(r.status,200);assert.equal((await r.json()).suspended,true);
  r=await check('suspension',false,10);assert.equal(r.status,200);assert.equal((await r.json()).suspended,false);
  r=await write('DELETE','/1',{revision:11});assert.equal(r.status,200);assert.equal(row,null);
- assert.equal((await (await fetch(url+'/options')).json()).canCreate,true);
+ const editorOptions=await (await fetch(url+'/options')).json();assert.equal(editorOptions.canCreate,true);assert.equal(editorOptions.canEditDetails,true);
  assert.equal((await write('POST','',initial,'bad')).status,403);
  r=await write('POST','',initial);assert.equal(r.status,201);const created=await r.json();assert.equal(created.id,2);assert.equal(created.lastName,initial.lastName);assert.equal(created.nextOrder,initial.nextOrder);assert.equal(decrypt(row.content,secret).treatment,initial.treatment);
  user=allowed;
  r=await write('PUT','/2/schedule',{revision:1,mode:'prep rosiers'});assert.equal(r.status,200);const changed=await r.json();assert.equal(changed.mode,'prep rosiers');assert.equal(changed.nextOrder,created.nextOrder);assert.equal(changed.treatment,created.treatment);assert.equal(changed.frequency,created.frequency);
  assert.equal((await write('PUT','/2/schedule',{revision:1,mode:'grossiste'})).status,409);
+ // A consultation-only collaborator cannot edit patient details even after MFA.
+ for(const field of ['lastName','firstName','treatment','comments'])assert.equal((await write('PUT','/2/schedule',{revision:2,[field]:'Fictif'})).status,403);
+ assert.equal(row.revision,2);
+ // Finish a cycle and set a manual upcoming date; record editing must preserve both.
+ assert.equal((await write('POST','/2/confirmation',{enabled:true,revision:2,cycle:'current'})).status,200);
+ assert.equal((await write('POST','/2/delivery',{enabled:true,revision:3,cycle:'current'})).status,200);
+ r=await write('PUT','/2/schedule',{revision:4,nextOrder:'2027-02-05'});assert.equal(r.status,200);const beforeEdit=await r.json();
+ user={...allowed,edit_rights:[universe]};
+ for(const invalid of [{lastName:' '},{firstName:'x'.repeat(101)},{treatment:[]},{comments:'x'.repeat(4001)},{previousCycle:null},{frequency:3}])assert.equal((await write('PUT','/2/schedule',{revision:5,...invalid})).status,400);
+ assert.equal((await write('PUT','/2/schedule',{revision:5,lastName:'Fictif'},'bad')).status,403);
+ assert.equal(row.revision,5);
+ r=await write('PUT','/2/schedule',{revision:5,lastName:' Correction ',firstName:'Prénom fictif',treatment:'Traitement corrigé',comments:'Note corrigée'});assert.equal(r.status,200);const edited=await r.json();assert.equal(edited.lastName,'Correction');assert.equal(edited.firstName,'Prénom fictif');assert.equal(edited.treatment,'Traitement corrigé');assert.equal(edited.comments,'Note corrigée');assert.equal(edited.nextOrder,beforeEdit.nextOrder);assert.equal(edited.frequency,beforeEdit.frequency);assert.equal(edited.mode,beforeEdit.mode);assert.deepEqual(edited.previousCycle,beforeEdit.previousCycle);assert.equal(edited.manualNextOrder,beforeEdit.manualNextOrder);assert.equal(decrypt(row.content,secret).lastName,'Correction');
+ assert.equal((await write('PUT','/2/schedule',{revision:5,comments:'Périmé'})).status,409);
+ // Administrators retain edit rights and can save mixed changes in one revision.
+ user={...allowed,role:'admin'};r=await write('PUT','/2/schedule',{revision:6,comments:'',mode:'direct labo',nextOrder:'2027-02-06'});assert.equal(r.status,200);const mixed=await r.json();assert.equal(mixed.comments,'');assert.equal(mixed.mode,'direct labo');assert.equal(mixed.nextOrder,'2027-02-06');assert.deepEqual(mixed.previousCycle,beforeEdit.previousCycle);assert.equal(mixed.treatment,edited.treatment);
+ now+=orderIdleMs; r=await write('PUT','/2/schedule',{revision:7,comments:'Pas de session'});assert.equal(r.status,403);assert.equal((await r.json()).code,'MFA_REQUIRED');assert.equal(row.revision,7);
 });

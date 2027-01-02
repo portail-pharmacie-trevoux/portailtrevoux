@@ -6,10 +6,11 @@ import {exportOrderWorkbook} from './order-export.mjs';
 import {encrypt,decrypt,canModify} from './security.mjs';
 import {validDate,shiftDate} from './schedule.mjs';
 export const orderModes=['grossiste','direct labo','prep rosiers'];
+const orderDetailLimits={lastName:100,firstName:100,treatment:4000,comments:4000};
 export function validateOrderPlan(body,fail,delivery=null){
  if(!body||typeof body!=='object')throw fail(400,'Ligne invalide.');
  const data={};
- for(const [key,max] of Object.entries({lastName:100,firstName:100,treatment:4000,mode:30,comments:4000})){
+ for(const [key,max] of Object.entries({...orderDetailLimits,mode:30})){
   const value=body[key]??'';if(typeof value!=='string'||value.trim().length>max)throw fail(400,'Champ invalide : '+key);data[key]=value.trim();
  }
  if(!data.lastName||!data.firstName)throw fail(400,'Renseignez le nom et le prénom.');
@@ -58,7 +59,7 @@ function orderDay(now){const p=Object.fromEntries(new Intl.DateTimeFormat('en-CA
 export function registerOrderPlanning({app,db,auth,ready,csrf,viewUniverse,editUniverse,fail,secret,allowTeamOrderTracking=false,now=()=>new Date()}){
  const universe="Outils d'aide aux commandes",access=viewUniverse(universe),guard=[auth,ready,editUniverse(universe),csrf],trackingGuard=allowTeamOrderTracking?[auth,ready,access,csrf]:guard;
  const manager=async(req,res,next)=>{if(!await canManageOrderTools(db,req.auth))throw fail(403,'Ces outils sont réservés aux administrateurs et au référent du service commandes programmées.');next();};
- app.get('/api/order-planning/options',auth,ready,access,async(req,res)=>res.json({canManage:await canManageOrderTools(db,req.auth),canTrack:allowTeamOrderTracking,...(allowTeamOrderTracking?{canCreate:canModify(req.auth,universe)}:{}),...(allowTeamOrderTracking&&req.auth.role==='admin'?{calendarTransfer:'import'}:{})}));
+ app.get('/api/order-planning/options',auth,ready,access,async(req,res)=>res.json({canManage:await canManageOrderTools(db,req.auth),canTrack:allowTeamOrderTracking,...(allowTeamOrderTracking?{canCreate:canModify(req.auth,universe),canEditDetails:canModify(req.auth,universe)}:{}),...(allowTeamOrderTracking&&req.auth.role==='admin'?{calendarTransfer:'import'}:{})}));
  const readData=row=>{const data=decrypt(row.content,secret);return allowTeamOrderTracking?normalizeOrderCycles(data):data;};
  const clean=row=>{const data=readData(row);return {id:row.id,revision:row.revision,...data,nextOrder:orderNextDate(data)};};
  app.get('/api/order-planning',auth,ready,access,async(req,res)=>{
@@ -85,17 +86,21 @@ export function registerOrderPlanning({app,db,auth,ready,csrf,viewUniverse,editU
   const row=(await db.query('UPDATE order_planning SET content=$2,updated_by=$3,updated_at=now(),revision=revision+1 WHERE id=$1 AND revision=$4 RETURNING id,revision,content',[id,encrypt(data,secret),req.auth.id,req.body.revision])).rows[0];
   if(!row)throw fail(409,'Cette ligne a changé. Rechargez le tableau avant de continuer.');res.json(clean(row));
  });
- // A collaborator who passed the order MFA may correct the upcoming date or mode.
- // Preserve the calculated cycle and all other patient fields.
+ // The team may correct date/mode after MFA. Editing identity, treatment or
+ // comments additionally requires the existing order-planning edit permission.
  if(allowTeamOrderTracking)app.put('/api/order-planning/:id/schedule',...trackingGuard,async(req,res)=>{
   const id=Number(req.params.id),{revision,nextOrder,mode}=req.body||{};
-  const hasDate=Object.hasOwn(req.body||{},'nextOrder'),hasMode=Object.hasOwn(req.body||{},'mode');
-  if(!Number.isSafeInteger(id)||id<1||!Number.isSafeInteger(revision)||(!hasDate&&!hasMode)||(hasDate&&typeof nextOrder!=='string')||Object.keys(req.body||{}).some(k=>!['revision','nextOrder','mode'].includes(k)))throw fail(400,'Date ou ligne invalide.');
+  const hasDate=Object.hasOwn(req.body||{},'nextOrder'),hasMode=Object.hasOwn(req.body||{},'mode'),detailKeys=Object.keys(orderDetailLimits).filter(key=>Object.hasOwn(req.body||{},key));
+  if(!Number.isSafeInteger(id)||id<1||!Number.isSafeInteger(revision)||(!hasDate&&!hasMode&&!detailKeys.length)||(hasDate&&typeof nextOrder!=='string')||Object.keys(req.body||{}).some(k=>!['revision','nextOrder','mode',...Object.keys(orderDetailLimits)].includes(k)))throw fail(400,'Modification ou ligne invalide.');
+  if(detailKeys.length&&!canModify(req.auth,universe))throw fail(403,'Vous n’avez pas le droit de modifier les informations de cette fiche.');
+  const details={};
+  for(const key of detailKeys){const value=req.body[key];if(typeof value!=='string'||value.trim().length>orderDetailLimits[key])throw fail(400,'Champ invalide : '+key);if(['lastName','firstName'].includes(key)&&!value.trim())throw fail(400,'Renseignez le nom et le prénom.');details[key]=value.trim();}
   if(hasMode&&!orderModes.includes(mode))throw fail(400,'Choisissez un mode de commande.');
   if(hasDate&&nextOrder)validDate(nextOrder);
   const current=(await db.query('SELECT id,revision,content FROM order_planning WHERE id=$1',[id])).rows[0];
   if(!current||current.revision!==revision)throw fail(409,'Cette ligne a changé. Rechargez le tableau.');
   const data=readData(current);
+  Object.assign(data,details);
   if(hasMode)data.mode=mode;
   if(hasDate){
    delete data.manualNextOrder;
