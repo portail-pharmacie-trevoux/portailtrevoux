@@ -1,31 +1,217 @@
 {
-  "edition": "2026-12",
-  "asOf": "2026-12-30",
+  "edition": "2027-01",
+  "asOf": "2027-01-02",
   "categories": {
     "550": {
       "title": "Compléments alimentaires",
-      "context": "La baisse nationale des compléments a atteint 2,1 % en valeur en octobre 2026 (IQVIA). Le recul n’est donc pas propre à une officine, mais certaines marques progressent. Privilégier les références qui tournent et la marge, plutôt que multiplier les gammes.",
+      "context": "Rebond en novembre 2026 : IQVIA indique 144 M€ de ventes en pharmacie, +4,8 % en valeur sur un an (contre −2,1 % en octobre), dont vitalité/immunité +6,9 % et digestion +3,3 %. OpenHealth observe +1,8 % sur son périmètre officinal et note un jour ouvré supplémentaire. Les panels diffèrent ; les derniers chiffres publics détaillés par laboratoire retrouvés sont ceux d’octobre 2026. Vérifier les unités vendues à jours comparables, le stock, la marge nette, les prix en ligne, la conformité et la TVA par EAN avant toute décision.",
       "items": [
-        {"brand":"Nutergia","priority":"Renforcer si rotation confirmée","signal":"Ventes officinales en valeur : digestion +13,7 %, humeur/stress/sommeil +25,5 % en octobre 2026 par rapport à octobre 2025.","action":"Isoler les références déjà présentes qui génèrent réachat et marge ; contrôler les ruptures et faire une mise en avant ciblée sur un besoin réel.","type":"Sell-out","sources":["iqvia-cpal"]},
-        {"brand":"NHCO Nutrition","priority":"Consolider les meilleures ventes","signal":"Vitalité/immunité : +9,7 % en valeur en octobre 2026, malgré un segment national quasi stable.","action":"Comparer les références et la couverture de stock ; sélectionner une courte gamme de produits demandés, sans accroître le stock dormant.","type":"Sell-out","sources":["iqvia-cpal"]},
-        {"brand":"Granions / EA Pharma","priority":"Vérifier le potentiel par EAN","signal":"EA Pharma progresse dans les catégories vitalité/immunité (+43,6 %) et humeur/stress/sommeil (+94,7 %) en octobre 2026, en valeur. L’agrégat laboratoire ne mesure pas chaque référence.","action":"Identifier les références contributrices, comparer prix net et rotation avec la gamme existante ; ne pas assimiler ce taux à une promesse de croissance locale.","type":"Sell-out","sources":["iqvia-cpal"]},
-        {"brand":"Aboca","priority":"Tester ou renforcer la digestion","signal":"+19,3 % en valeur dans la catégorie digestion en octobre 2026, alors que le segment recule légèrement.","action":"Comparer les références complémentaires aux produits déjà présents ; vérifier leur statut et leur TVA exacte, puis tester une sélection courte.","type":"Sell-out","sources":["iqvia-cpal"]},
-        {"brand":"Bonjour (BonjourDrink)","priority":"Challenger à surveiller","signal":"Dans le panel vitalité/immunité d’octobre 2026, BonjourDrink affiche une croissance très élevée (+169,1 % en valeur). La base de comparaison et les volumes par EAN ne sont pas publiés.","action":"Vérifier le référencement officinal, le statut réglementaire, le taux de TVA et les demandes spontanées avant un éventuel essai limité.","type":"Sell-out, base à confirmer","sources":["iqvia-cpal"]},
-        {"brand":"Nutrition sportive / électrolytes","priority":"Piste à explorer","signal":"GERSData a identifié en 2026 une forte progression des compléments de nutrition sportive et des électrolytes. Il s’agit d’une tendance de catégorie, pas d’un classement des marques.","action":"Relever les demandes spontanées et les prix en ligne, puis comparer deux fournisseurs par EAN, marge et rotation. Pas de surstock ni de conseil médical fondé sur la popularité.","type":"Tendance GERSData","sources":["gers-sport"]}
+        {
+          "brand": "NHCO Nutrition",
+          "priority": "Priorité : vérifier les références porteuses",
+          "signal": "Vitalité/immunité : progression de 9,7 % en valeur pour NHCO en octobre 2026 ; le segment officinal est ensuite reparti à +6,9 % en novembre (sans détail NHCO).",
+          "action": "Comparer les unités et ruptures des références actuelles ; privilégier celles à réachat et marge nette démontrés.",
+          "type": "Sell-out officinal, octobre et novembre 2026",
+          "sources": [
+            "iqvia-cpal",
+            "iqvia-nov"
+          ]
+        },
+        {
+          "brand": "Nutergia",
+          "priority": "Renforcer les produits éprouvés",
+          "signal": "En octobre 2026, le laboratoire progresse dans la digestion (+13,7 %) et l’humeur/stress/sommeil (+25,5 %) en valeur. La digestion est de nouveau en hausse au niveau national en novembre.",
+          "action": "Identifier les meilleures rotations par EAN ; rendre le linéaire plus lisible et éviter les doublons d’assortiment.",
+          "type": "Sell-out officinal, octobre et novembre 2026",
+          "sources": [
+            "iqvia-cpal",
+            "iqvia-nov"
+          ]
+        },
+        {
+          "brand": "Granions / EA Pharma",
+          "priority": "Comparer la performance par produit",
+          "signal": "IQVIA relève pour EA Pharma +43,6 % en vitalité/immunité et +94,7 % en humeur/stress/sommeil en octobre 2026 (valeur, agrégat laboratoire).",
+          "action": "Analyser le prix net, le stock et les unités des références présentes ; ces chiffres ne garantissent pas la croissance d’une marque ou d’un produit particulier.",
+          "type": "Sell-out officinal, octobre 2026",
+          "sources": [
+            "iqvia-cpal"
+          ]
+        },
+        {
+          "brand": "Aboca",
+          "priority": "Digestion : consolider l’assortiment",
+          "signal": "La catégorie digestion d’Aboca gagne 19,3 % en valeur en octobre 2026 ; le marché digestion gagne 3,3 % en novembre selon IQVIA.",
+          "action": "Comparer la rotation réelle et le statut des produits par EAN, réduire les références redondantes et suivre la marge.",
+          "type": "Sell-out officinal, octobre et novembre 2026",
+          "sources": [
+            "iqvia-cpal",
+            "iqvia-nov"
+          ]
+        },
+        {
+          "brand": "Nutrition sportive / électrolytes",
+          "priority": "Piste de catégorie à confirmer",
+          "signal": "OpenHealth indique une progression de 28 % du sport-santé en novembre 2026 (unité non précisée dans le résumé). GERSData avait déjà relevé une accélération de la nutrition sportive en officine en 2026. Aucun classement récent des marques disponible.",
+          "action": "Noter les demandes spontanées, comparer les conditionnements/prix et les ventes sur 30 jours. Vérifier la conformité de chaque référence ; ne pas élargir systématiquement la gamme.",
+          "type": "Tendances de catégorie, pas de sell-out par marque",
+          "sources": [
+            "openhealth-nov",
+            "gers-sport"
+          ]
+        },
+        {
+          "brand": "Babybiane / Maternix",
+          "priority": "Signal de recherche à surveiller",
+          "signal": "Le radar Pharm’Actus du 20–26 décembre 2026 signale des hausses de l’indice Google Trends France pour Babybiane (+280 %) et Maternix (+232 %), par rapport aux quatre semaines antérieures. Sélection automatisée, base absolue inconnue et semaine de fêtes.",
+          "action": "Observer les demandes réelles sur plusieurs semaines ; vérifier la catégorie, le statut et les EAN. Ne pas anticiper des ventes sur un pic de recherches ni en déduire une recommandation de santé.",
+          "type": "Veille Google, signal faible et non ventes",
+          "sources": [
+            "radar-dec"
+          ]
+        }
       ],
-      "sources":[{"id":"iqvia-cpal","label":"IQVIA Pharmastat — Flash octobre 2026, compléments alimentaires, p. 8–10 (valeur)","url":"https://pharmastat.iqvia.com/dl-newsletter/202610%20-%20IQVIA%20Consumer%20Health%20-%20FLASH%20MARCHE%20-%20PharmaOne.pdf#page=10"},{"id":"gers-sport","label":"GERSData — nutrition sportive, publication 2026 (données de catégorie)","url":"https://fr.linkedin.com/posts/gers-data_nutritionsportive-pharmacie-officine-activity-7498280720759508993-80JE"}]
+      "sources": [
+        {
+          "id": "iqvia-cpal",
+          "label": "IQVIA Pharmastat — Flash octobre 2026, compléments alimentaires, p. 8–10 (valeur)",
+          "url": "https://pharmastat.iqvia.com/dl-newsletter/202610%20-%20IQVIA%20Consumer%20Health%20-%20FLASH%20MARCHE%20-%20PharmaOne.pdf#page=10"
+        },
+        {
+          "id": "iqvia-nov",
+          "label": "IQVIA France — flash publié en décembre 2026, données novembre 2026",
+          "url": "https://fr.linkedin.com/posts/iqvia-france_flash-march%C3%A9-d%C3%A9cembre-2026pdf-activity-7541050002677198848-muF_"
+        },
+        {
+          "id": "openhealth-nov",
+          "label": "OpenHealth, entretien Nutriradio du 14 décembre 2026, données novembre",
+          "url": "https://nutriradio.fr/news/la-nutraceutique-retrouve-une-timide-croissance-en-officine-958"
+        },
+        {
+          "id": "gers-sport",
+          "label": "GERSData — nutrition sportive, publication 2026 (données de catégorie)",
+          "url": "https://fr.linkedin.com/posts/gers-data_nutritionsportive-pharmacie-officine-activity-7498280720759508993-80JE"
+        },
+        {
+          "id": "radar-dec",
+          "label": "Pharm’Actus — radar Google Trends France du 20 au 26 décembre 2026 (page évolutive, consultée le 02/01/2027)",
+          "url": "https://pharmalpha.fr/actus"
+        }
+      ]
     },
     "2000": {
       "title": "Parapharmacie",
-      "context": "GERSData signale en octobre 2026 un ralentissement de la beauté (+1 % après +6 % en moyenne au premier semestre), avec les déodorants et solaires parmi les moteurs. IQVIA indique +3,9 % en valeur pour la dermocosmétique en novembre 2026. Les circuits et périodes ne sont pas strictement comparables aux taux de TVA locaux.",
+      "context": "La dermocosmétique officinale progresse de 3,9 % en valeur en novembre 2026 (235 M€ selon IQVIA) : hygiène +6,2 %, capillaires +4,9 %. GERSData souligne le ralentissement de la beauté en octobre (+1 % après +6 % en moyenne au premier semestre), mais les déodorants et solaires restent porteurs. Le détail par laboratoire ci-dessous date d’octobre, sauf signal digital ou autre date explicite. Les indicateurs d'influence, de recherche et les ventes de circuits différents ne sont pas directement comparables à la TVA. Vérifier marge, stock, unités, prix, conformité et TVA par EAN.",
       "items": [
-        {"brand":"Respire","priority":"Priorité hygiène / déodorants","signal":"Hygiène : +67,2 % en valeur en octobre 2026 chez IQVIA. Les déodorants restent un moteur identifié par GERSData.","action":"Vérifier la disponibilité des meilleures ventes, la lisibilité du linéaire et le prix face aux acteurs concurrents avant de renforcer l’assortiment.","type":"Sell-out + GERSData","sources":["iqvia-dermo","gers-beaute"]},
-        {"brand":"SVR","priority":"Optimiser les références à forte rotation","signal":"Hygiène +35,9 % et produits unisexes +22,8 % en valeur en octobre 2026 chez IQVIA.","action":"Analyser les références hygiène et soin utilisées régulièrement ; privilégier un réassort ciblé et des offres dont la marge est vérifiée.","type":"Sell-out","sources":["iqvia-dermo"]},
-        {"brand":"Krème / Caudalie","priority":"Mise en avant visage","signal":"Krème +37,5 % et Caudalie +9,5 % dans la classe beauté femmes en octobre 2026, en valeur.","action":"Comparer les produits héros, les testeurs et les petits formats à essayer ; mesurer l’apport net par rapport à l’existant.","type":"Sell-out","sources":["iqvia-dermo"]},
-        {"brand":"Erborian / Même Cosmetics","priority":"Maquillage soin","signal":"En cumul mobile à mars 2026, IQVIA relève +155,4 % pour Erborian et +50,9 % pour Même Cosmetics sur le maquillage officinal. Données plus anciennes que le flash d’octobre.","action":"Mettre en avant les références teintées avec testeurs, formation rapide et rotation observée ; tester les formats d’essai disponibles.","type":"Sell-out","sources":["iqvia-makeup"]},
-        {"brand":"Medicube / Biodance / Beauty of Joseon","priority":"Test K-Beauty limité","signal":"NIQ observe une forte dynamique K-Beauty en Europe en 2026 ; Tendances Pharma identifie Medicube en tête des mentions TikTok dans son corpus français d’août, mais une part importante des publications est sponsorisée. Beauty of Joseon ressort sur la recherche Google.","action":"Choisir quelques références iconiques après vérification des EAN, distributeurs, conformités et prix internet ; mesurer unités vendues et marge sur 30 jours avant extension.","type":"Veille digitale, pas de sell-out officinal par marque","sources":["niq-kbeauty","tendances-kbeauty"]}
+        {
+          "brand": "Respire",
+          "priority": "Priorité hygiène / déodorants",
+          "signal": "Hygiène : +67,2 % en valeur en octobre 2026 pour Respire (IQVIA). Le segment déodorants figure parmi les moteurs selon GERSData ; l’hygiène officinale reste dynamique en novembre.",
+          "action": "Vérifier disponibilité des références qui tournent, facing et prix internet ; mesurer le gain de marge par produit.",
+          "type": "Sell-out officinal et catégorie",
+          "sources": [
+            "iqvia-dermo",
+            "gers-beaute",
+            "iqvia-nov"
+          ]
+        },
+        {
+          "brand": "SVR",
+          "priority": "Optimiser hygiène et soin",
+          "signal": "IQVIA : +35,9 % en hygiène, +22,8 % en produits unisexes en octobre 2026, en valeur. Kolsquare note aussi une hausse de 11 places dans son classement TikTok des marques françaises au 3e trimestre (attention, pas ventes).",
+          "action": "Réviser les rotations et le prix des références phares, puis concentrer les mises en avant sur celles à marge et disponibilité suffisantes.",
+          "type": "Sell-out officinal + influence digitale",
+          "sources": [
+            "iqvia-dermo",
+            "kols-q3"
+          ]
+        },
+        {
+          "brand": "Krème / Caudalie",
+          "priority": "Visage : travailler les références fortes",
+          "signal": "En octobre 2026, Krème (+37,5 %) et Caudalie (+9,5 %) progressent dans la catégorie beauté femmes, en valeur.",
+          "action": "Choisir les références à rotation et bons taux de transformation ; mesurer l’apport des testeurs et animations sans surstock.",
+          "type": "Sell-out officinal, octobre 2026",
+          "sources": [
+            "iqvia-dermo"
+          ]
+        },
+        {
+          "brand": "Erborian / Même Cosmetics",
+          "priority": "Maquillage soin : consolider les références demandées",
+          "signal": "En cumul mobile à mars 2026, le maquillage officinal affiche +155,4 % pour Erborian et +50,9 % pour Même. Dans l’étude Kolsquare du 3e trimestre 2026 (publiée le 7 décembre), Erborian est premier du soin par EMV sur TikTok France : 15,3 M€ de valeur médiatique estimée, pas de CA.",
+          "action": "Comparer les volumes des références teintées, organiser un linéaire et des testeurs clairs ; suivre la rotation, sans extrapoler le rang social à des ventes.",
+          "type": "Sell-out historique + influence tous circuits",
+          "sources": [
+            "iqvia-makeup",
+            "kols-q3"
+          ]
+        },
+        {
+          "brand": "Medicube / Biodance / Beauty of Joseon",
+          "priority": "K-Beauty : sélection limitée à vérifier",
+          "signal": "Tendances Pharma, 17 août 2026 : Medicube ressort dans un corpus de 386 publications TikTok France, dont 46,9 % sponsorisées ; Beauty of Joseon est repérée sur Google. La croissance de la catégorie est aussi signalée par GERSData en 2026, sans classement officinal récent de ces marques.",
+          "action": "Vérifier la distribution légitime et l’éligibilité officinale des EAN, puis suivre les demandes réelles et la rotation de quelques références comparables.",
+          "type": "Veille digitale historique, pas de ventes par marque",
+          "sources": [
+            "tendances-kbeauty",
+            "gers-kbeauty"
+          ]
+        },
+        {
+          "brand": "Rosebaie / capillaires",
+          "priority": "Nouveau signal à vérifier",
+          "signal": "Les capillaires officinaux gagnent 4,9 % en valeur en novembre 2026 selon IQVIA. Le radar Pharm’Actus du 20–26 décembre relève +46 % sur l’indice de recherche Google France de Rosebaie contre les quatre semaines antérieures, sans volume absolu ni données de ventes de la marque.",
+          "action": "Comparer les demandes de soins cheveux, les ventes locales et les références disponibles ; tester la visibilité d’une sélection existante avant tout élargissement.",
+          "type": "Sell-out catégorie + recherche Google (signal faible)",
+          "sources": [
+            "iqvia-nov",
+            "radar-dec"
+          ]
+        }
       ],
-      "sources":[{"id":"iqvia-dermo","label":"IQVIA Pharmastat — Flash octobre 2026, dermocosmétique, p. 7 (valeur)","url":"https://pharmastat.iqvia.com/dl-newsletter/202610%20-%20IQVIA%20Consumer%20Health%20-%20FLASH%20MARCHE%20-%20PharmaOne.pdf#page=7"},{"id":"gers-beaute","label":"GERSData — hygiène-beauté, données octobre 2026, publication décembre","url":"https://fr.linkedin.com/posts/gers-data_pharmacie-march%C3%A9pharmaceutique-hygi%C3%A8nebeaut%C3%A9-activity-7540725276507435008-ZRQT"},{"id":"iqvia-nov","label":"IQVIA Pharmastat — chiffres clés novembre 2026","url":"https://pharmastat.iqvia.com/"},{"id":"iqvia-makeup","label":"IQVIA France / Revue Pharma — maquillage, CMA mars 2026","url":"https://www.revuepharma.fr/2026/05/le-marche-du-maquillage-performe-par-iqviafrance/"},{"id":"niq-kbeauty","label":"NielsenIQ — K-Beauty Goes Global, juillet 2026 (Europe et international)","url":"https://investors.nielseniq.com/news/news-details/2026/K-Beauty-Goes-Global-Sales-Surge-53-as-Korean-Innovation-Reshapes-Beauty-Growth/default.aspx"},{"id":"tendances-kbeauty","label":"Tendances Pharma — recherches Google et corpus TikTok France, août 2026","url":"https://www.tendancespharma.com/p/tendances-pharma-8-skincare-cor-enne"}]
+      "sources": [
+        {
+          "id": "iqvia-dermo",
+          "label": "IQVIA Pharmastat — Flash octobre 2026, dermocosmétique, p. 7 (valeur)",
+          "url": "https://pharmastat.iqvia.com/dl-newsletter/202610%20-%20IQVIA%20Consumer%20Health%20-%20FLASH%20MARCHE%20-%20PharmaOne.pdf#page=7"
+        },
+        {
+          "id": "gers-beaute",
+          "label": "GERSData — hygiène-beauté, données octobre 2026, publication décembre",
+          "url": "https://fr.linkedin.com/posts/gers-data_pharmacie-march%C3%A9pharmaceutique-hygi%C3%A8nebeaut%C3%A9-activity-7540725276507435008-ZRQT"
+        },
+        {
+          "id": "iqvia-nov",
+          "label": "IQVIA France — flash publié en décembre 2026, données novembre 2026",
+          "url": "https://fr.linkedin.com/posts/iqvia-france_flash-march%C3%A9-d%C3%A9cembre-2026pdf-activity-7541050002677198848-muF_"
+        },
+        {
+          "id": "kols-q3",
+          "label": "Kolsquare — influence beauté France, 3e trimestre 2026, publié le 7 décembre",
+          "url": "https://www.kolsquare.com/fr/blog/top-marques-beaute-france-q3-2026"
+        },
+        {
+          "id": "iqvia-makeup",
+          "label": "IQVIA France / Revue Pharma — maquillage, CMA mars 2026",
+          "url": "https://www.revuepharma.fr/2026/05/le-marche-du-maquillage-performe-par-iqviafrance/"
+        },
+        {
+          "id": "tendances-kbeauty",
+          "label": "Tendances Pharma — recherches Google et corpus TikTok France, août 2026",
+          "url": "https://www.tendancespharma.com/p/tendances-pharma-8-skincare-cor-enne"
+        },
+        {
+          "id": "gers-kbeauty",
+          "label": "GERSData — analyse dermocosmétique officinale et K-Beauty, publication 2026",
+          "url": "https://fr.linkedin.com/posts/gers-data_dermocosmetique-pharmacie-officine-activity-7448021962628489218-fHWF"
+        },
+        {
+          "id": "radar-dec",
+          "label": "Pharm’Actus — radar Google Trends France du 20 au 26 décembre 2026 (page évolutive, consultée le 02/01/2027)",
+          "url": "https://pharmalpha.fr/actus"
+        }
+      ]
     }
   }
 }
