@@ -85,19 +85,24 @@ export function registerOrderPlanning({app,db,auth,ready,csrf,viewUniverse,editU
   const row=(await db.query('UPDATE order_planning SET content=$2,updated_by=$3,updated_at=now(),revision=revision+1 WHERE id=$1 AND revision=$4 RETURNING id,revision,content',[id,encrypt(data,secret),req.auth.id,req.body.revision])).rows[0];
   if(!row)throw fail(409,'Cette ligne a changé. Rechargez le tableau avant de continuer.');res.json(clean(row));
  });
- // A collaborator who passed the order MFA may correct only the upcoming date.
- // Keep the automatically calculated cycle, without allowing writes to patient data.
+ // A collaborator who passed the order MFA may correct the upcoming date or mode.
+ // Preserve the calculated cycle and all other patient fields.
  if(allowTeamOrderTracking)app.put('/api/order-planning/:id/schedule',...trackingGuard,async(req,res)=>{
-  const id=Number(req.params.id),{revision,nextOrder}=req.body||{};
-  if(!Number.isSafeInteger(id)||id<1||!Number.isSafeInteger(revision)||typeof nextOrder!=='string'||Object.keys(req.body||{}).some(k=>!['revision','nextOrder'].includes(k)))throw fail(400,'Date ou ligne invalide.');
-  if(nextOrder)validDate(nextOrder);
+  const id=Number(req.params.id),{revision,nextOrder,mode}=req.body||{};
+  const hasDate=Object.hasOwn(req.body||{},'nextOrder'),hasMode=Object.hasOwn(req.body||{},'mode');
+  if(!Number.isSafeInteger(id)||id<1||!Number.isSafeInteger(revision)||(!hasDate&&!hasMode)||(hasDate&&typeof nextOrder!=='string')||Object.keys(req.body||{}).some(k=>!['revision','nextOrder','mode'].includes(k)))throw fail(400,'Date ou ligne invalide.');
+  if(hasMode&&!orderModes.includes(mode))throw fail(400,'Choisissez un mode de commande.');
+  if(hasDate&&nextOrder)validDate(nextOrder);
   const current=(await db.query('SELECT id,revision,content FROM order_planning WHERE id=$1',[id])).rows[0];
   if(!current||current.revision!==revision)throw fail(409,'Cette ligne a changé. Rechargez le tableau.');
   const data=readData(current);
-  delete data.manualNextOrder;
-  if(deliveryBasis(data)?.date){if(nextOrder&&nextOrder!==orderNextDate(data))data.manualNextOrder=nextOrder;}
-  else if(data.previousCycle)data.previousCycle.priorNextOrder=nextOrder;
-  else data.initialNextOrder=nextOrder;
+  if(hasMode)data.mode=mode;
+  if(hasDate){
+   delete data.manualNextOrder;
+   if(deliveryBasis(data)?.date){if(nextOrder&&nextOrder!==orderNextDate(data))data.manualNextOrder=nextOrder;}
+   else if(data.previousCycle)data.previousCycle.priorNextOrder=nextOrder;
+   else data.initialNextOrder=nextOrder;
+  }
   data.nextOrder=orderNextDate(data);
   const row=(await db.query('UPDATE order_planning SET content=$2,updated_by=$3,updated_at=now(),revision=revision+1 WHERE id=$1 AND revision=$4 RETURNING id,revision,content',[id,encrypt(data,secret),req.auth.id,revision])).rows[0];
   if(!row)throw fail(409,'Cette ligne a changé. Rechargez le tableau.');res.json(clean(row));
