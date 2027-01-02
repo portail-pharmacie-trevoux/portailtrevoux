@@ -12,6 +12,14 @@ export function weekComparisonChoices(templates){
  }));
 }
 
+// ISO week parity resets with the ISO year (week 53 and week 1 are both A).
+// Never choose an unrelated or ambiguous reference automatically.
+export function defaultWeekComparisonId(choices,weekNumber){
+ if(!Number.isInteger(weekNumber)||weekNumber<1||weekNumber>53)return '';
+ const matching=choices.filter(choice=>choice.letter===(weekNumber%2?'A':'B'));
+ return matching.length===1?matching[0].id:'';
+}
+
 // No entry in the reference means "not entered", not a zero-hour contract.
 export function templateWorkTotals(model){
  const ids=new Set((model.people||[]).map(person=>String(person.id))), totals=new Map();
@@ -32,7 +40,7 @@ export function formatWeeklyDifference(value){
 
 // Read-only comparison. Discard responses for an earlier selector value or an
 // earlier rendering of the week; do not touch the live plan or the template.
-export function mountWeeklyComparison({header,rows,templates,api,isCurrent,selectedId='',onSelection=()=>{}}){
+export function mountWeeklyComparison({header,rows,templates,api,isCurrent,weekNumber,selectedId,onSelection=()=>{}}){
  const choices=weekComparisonChoices(templates),select=document.createElement('select');
  select.className='schedule-week-comparison-select';
  select.setAttribute('aria-label','Semaine type de comparaison');
@@ -75,7 +83,8 @@ export function mountWeeklyComparison({header,rows,templates,api,isCurrent,selec
   }
  };
  select.onchange=update;
- select.value=choices.some(c=>c.id===String(selectedId))?String(selectedId):'';
+ const initialId=selectedId??defaultWeekComparisonId(choices,weekNumber);
+ select.value=choices.some(c=>c.id===String(initialId))?String(initialId):'';
  if(select.value)void update();
  return select;
 }
