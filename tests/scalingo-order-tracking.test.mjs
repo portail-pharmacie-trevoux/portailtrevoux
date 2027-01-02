@@ -92,5 +92,11 @@ test('Scalingo : suivi collaborateur après Ente, sans accès aux modifications 
  assert.equal((await write('PUT','/2/schedule',{revision:5,comments:'Périmé'})).status,409);
  // Administrators retain edit rights and can save mixed changes in one revision.
  user={...allowed,role:'admin'};r=await write('PUT','/2/schedule',{revision:6,comments:'',mode:'direct labo',nextOrder:'2027-02-06'});assert.equal(r.status,200);const mixed=await r.json();assert.equal(mixed.comments,'');assert.equal(mixed.mode,'direct labo');assert.equal(mixed.nextOrder,'2027-02-06');assert.deepEqual(mixed.previousCycle,beforeEdit.previousCycle);assert.equal(mixed.treatment,edited.treatment);
+ // The one-off Render migration is retired, while ordinary Excel tools remain available.
+ const adminOptions=await (await fetch(url+'/options')).json();assert.equal(adminOptions.canManage,true);assert.equal(Object.hasOwn(adminOptions,'calendarTransfer'),false);
+ const beforeRetired=structuredClone(row);
+ for(const action of ['preview','apply'])assert.equal((await write('POST','/calendar-transfer/'+action,{})).status,404);
+ assert.deepEqual(row,beforeRetired);
+ assert.equal((await fetch(url+'/export.xlsx')).status,200);
  now+=orderIdleMs; r=await write('PUT','/2/schedule',{revision:7,comments:'Pas de session'});assert.equal(r.status,403);assert.equal((await r.json()).code,'MFA_REQUIRED');assert.equal(row.revision,7);
 });

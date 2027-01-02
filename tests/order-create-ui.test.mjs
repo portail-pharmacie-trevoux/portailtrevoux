@@ -29,10 +29,10 @@ test('Bouton en tête, création complète en HDS, classement après enregistrem
  t.after(()=>{globalThis.document=previousDocument;globalThis.window=previousWindow;});
  const existing={id:1,revision:1,lastName:'Abc',firstName:'Exemple',mode:'grossiste',treatment:'Fictif',frequency:28,nextOrder:'2027-01-03'};
  const writes=[];
- const mount=async allowed=>{
+ const mount=async (allowed,canManage=false)=>{
   const container=new Element('div'),records=[{...existing}];
   const api=async(path,method,payload)=>{
-   if(path==='/api/order-planning/options')return {canTrack:true,canCreate:allowed,canEditDetails:allowed,canManage:false};
+   if(path==='/api/order-planning/options')return {canTrack:true,canCreate:allowed,canEditDetails:allowed,canManage,...(canManage?{calendarTransfer:'import'}:{})};
    if(path==='/api/order-planning'&&!method)return records;
    writes.push({path,method,payload});if(method==='POST'){const created={...payload,id:2,revision:1};records.push(created);return created;}const id=Number(path.split('/')[3]),index=records.findIndex(r=>r.id===id);records[index]={...records[index],...payload,revision:payload.revision+1};return records[index];
   };
@@ -40,6 +40,10 @@ test('Bouton en tête, création complète en HDS, classement après enregistrem
   return container;
  };
  const noCreate=await mount(false);assert.equal(noCreate.all().some(n=>n.tagName==='button'&&n.textContent==='Ajouter une commande programmée'),false);for(const field of ['NOM','PRÉNOM','TRAITEMENT','COMMENTAIRES'])assert.equal(noCreate.querySelector('[aria-label^="'+field+'"]').disabled,true);assert.equal(noCreate.querySelector('[aria-label^="MODE DE COMMANDE"]').disabled,false);
+ const admin=await mount(true,true);
+ const adminActions=admin.querySelector('.order-management-actions');
+ assert.deepEqual(adminActions.children.filter(n=>n.tagName==='button').map(n=>n.textContent),['Importer depuis Excel','Exporter en Excel']);
+ assert.equal(admin.all().some(n=>n.tagName==='button'&&n.textContent.includes('calendrier Render')),false);
  const container=await mount(true),root=container.children[0];
  const add=root.all().find(n=>n.tagName==='button'&&n.textContent==='Ajouter une commande programmée');
  assert.ok(root.children[0].all().includes(add));

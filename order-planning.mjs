@@ -1,6 +1,4 @@
 import {compareOrderIdentity} from './public/order-sort.js';
-import express from 'express';
-import {registerCalendarImport} from './order-calendar-transfer-import.mjs';
 import {canManageOrderTools} from './order-service.mjs';
 import {exportOrderWorkbook} from './order-export.mjs';
 import {encrypt,decrypt,canModify} from './security.mjs';
@@ -59,7 +57,7 @@ function orderDay(now){const p=Object.fromEntries(new Intl.DateTimeFormat('en-CA
 export function registerOrderPlanning({app,db,auth,ready,csrf,viewUniverse,editUniverse,fail,secret,allowTeamOrderTracking=false,now=()=>new Date()}){
  const universe="Outils d'aide aux commandes",access=viewUniverse(universe),guard=[auth,ready,editUniverse(universe),csrf],trackingGuard=allowTeamOrderTracking?[auth,ready,access,csrf]:guard;
  const manager=async(req,res,next)=>{if(!await canManageOrderTools(db,req.auth))throw fail(403,'Ces outils sont réservés aux administrateurs et au référent du service commandes programmées.');next();};
- app.get('/api/order-planning/options',auth,ready,access,async(req,res)=>res.json({canManage:await canManageOrderTools(db,req.auth),canTrack:allowTeamOrderTracking,...(allowTeamOrderTracking?{canCreate:canModify(req.auth,universe),canEditDetails:canModify(req.auth,universe)}:{}),...(allowTeamOrderTracking&&req.auth.role==='admin'?{calendarTransfer:'import'}:{})}));
+ app.get('/api/order-planning/options',auth,ready,access,async(req,res)=>res.json({canManage:await canManageOrderTools(db,req.auth),canTrack:allowTeamOrderTracking,...(allowTeamOrderTracking?{canCreate:canModify(req.auth,universe),canEditDetails:canModify(req.auth,universe)}:{})}));
  const readData=row=>{const data=decrypt(row.content,secret);return allowTeamOrderTracking?normalizeOrderCycles(data):data;};
  const clean=row=>{const data=readData(row);return {id:row.id,revision:row.revision,...data,nextOrder:orderNextDate(data)};};
  app.get('/api/order-planning',auth,ready,access,async(req,res)=>{
@@ -71,7 +69,6 @@ export function registerOrderPlanning({app,db,auth,ready,csrf,viewUniverse,editU
   rows.sort(compareOrders);
   const day=orderDay(now());res.set({'Content-Type':'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet','Content-Disposition':'attachment; filename=commandes-programmees-'+day+'.xlsx','Cache-Control':'no-store'}).send(exportOrderWorkbook(rows,day,{twoCycles:allowTeamOrderTracking}));
  });
- if(allowTeamOrderTracking)registerCalendarImport({app,db,auth,ready,access,csrf,fail,secret,decrypt,encrypt,normalizeOrderCycles,orderNextDate,uploadParser:express.json({limit:'6mb'}),now});
  const createOrder=async(req,res)=>{
   const validated=validateOrderPlan(req.body,fail),data=allowTeamOrderTracking?normalizeOrderCycles(validated):validated;
   const row=(await db.query('INSERT INTO order_planning(content,updated_by) VALUES($1,$2) RETURNING id,revision,content',[encrypt(data,secret),req.auth.id])).rows[0];res.status(201).json(clean(row));

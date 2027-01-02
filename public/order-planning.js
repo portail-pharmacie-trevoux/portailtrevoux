@@ -1,5 +1,4 @@
 import {compareOrderIdentity,compareOrderNumbers} from './order-sort.js?v=20270101-alphabetical';
-import {openCalendarExport,openCalendarImport} from './order-calendar-transfer.js?v=20270101-alphabetical';
 import {orderAlerts,orderAlertIcon,orderAlertTypes} from './order-alerts.js?v=20270101-two-cycles';
 import {protectOrderSpace} from './order-mfa.js';
 import {openOrderImport} from './order-import.js';
@@ -106,11 +105,6 @@ export async function renderOrderTable({container,api,canEdit,isCurrent,excelOnl
   exportButton.disabled=true;exportStatus.textContent='Préparation du fichier…';
   try{const response=await fetch('/api/order-planning/export.xlsx',{credentials:'same-origin'});if(!response.ok){const error=await response.json().catch(()=>({}));if(error.code==='MFA_REQUIRED')await api('/api/order-mfa/touch','POST',{});throw Error(error.error||'Impossible d’exporter le tableau.');}const blob=await response.blob();if(!isCurrent())return;const url=URL.createObjectURL(blob),link=document.createElement('a');link.href=url;link.download=response.headers.get('content-disposition')?.match(/filename=([^;]+)/)?.[1]||'commandes-programmees.xlsx';document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);exportStatus.textContent='Fichier Excel téléchargé.';}catch(error){if(isCurrent())exportStatus.textContent=error.message;}finally{exportButton.disabled=false;}
  };if(canManage)managementActions.append(exportButton,exportStatus);
- if(options.calendarTransfer==='import'){
-  const transferButton=node('button','Importer le calendrier Render (Excel chiffré)','btn primary');transferButton.type='button';
-  transferButton.onclick=()=>{if(body.querySelector('.order-plan-dirty,.order-plan-busy')){exportStatus.textContent='Enregistrez les modifications en cours avant le transfert.';return;}openCalendarImport({api,isCurrent,onApplied:async()=>{const updated=await api('/api/order-planning');if(isCurrent()){body.replaceChildren();updated.forEach(addRow);sortRows();updateEmpty();}}});};
-  managementActions.append(transferButton);
- }
  rows.forEach(addRow);sortRows();const top=node('div','','universe-toolbar order-universe-toolbar');toolbar.classList.add('universe-actions');top.append(toolbar);if(excelOnly&&canCreate)root.append(top);if(canManage)root.append(management);if(excelOnly){if(canTrack)root.append(node('p',(canEditDetails?'Modifiez les informations de la fiche, la prochaine date ou le mode de commande':'Modifiez la prochaine date ou le mode de commande')+' puis cliquez sur Enregistrer. Les cases sont horodatées avec vos initiales. Lorsque ACT DEL est complet, il devient PREC DEL et la prochaine échéance est recalculée.','field-note'));root.append(searchBox,stateFilter,empty,wrap);}else root.append(notice,top,searchBox,empty,wrap);container.replaceChildren(root);updateEmpty();
  const saveChanges=async()=>{
   if(body.querySelector('.order-plan-busy')||document.querySelector('.order-import-dialog[open],.order-plan-dialog[open]'))throw Error('Terminez l’opération ou fermez la fenêtre ouverte avant de quitter.');
